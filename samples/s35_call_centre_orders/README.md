@@ -45,6 +45,13 @@ ivn try
 
 ## Versions
 
+### 1.7.3
+
+- **A line whose tax a person took off keeps none when the order moves.** An agent frees a customer who pays no tax by emptying **Item Tax Template** on the order's lines. Since 1.3.0 the press that moved the order to its store put the store's tax back on those lines; where prices hold the tax, the total stayed the same and the answer said only *Sent to store*. Now such a line goes to its store without tax, and the agent reads *There is no sales tax on ⟨item⟩, though it is set now*, as on an order already at its store since 1.7.0.
+- **The answer names every such line.** It looked at the first line without tax alone, so an item that never carries tax hid the ones behind it. Where no line of the order has a tax, it also says to delete the tax rows: Desk's own invoice fills an empty template again and charges the tax while such a row is there.
+- With one line of two taken off, the other takes the new store's tax. Where every template that the order had was taken off, a line that never had one stays untaxed too. A line never set takes the new store's tax otherwise, as before.
+- The service alone: the manifest is unchanged. In a copy, take `route.py` and `service/app.py` again.
+
 ### 1.7.2
 
 - **Goods sold at one store and sent from another are taken off the store they leave.** A till can sell goods here and send them from another store (a delivery plan that names the store). They stand on that store's shelf until its till hands them over. The app took them off the store that sold them, so **Send to store** could send an order to a store whose last unit was already another customer's, and pass over the one that still had it. On our test bench, 12 kinds of sale at two stores now read as counted by hand at both, before and after the hand-over. Orders placed at a till for another store were right already: their sales order holds the goods there.

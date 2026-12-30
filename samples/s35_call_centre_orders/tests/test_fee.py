@@ -391,10 +391,10 @@ class Fee(unittest.TestCase):
     def test_f20b_a_tax_on_the_fee_hides_no_warning_about_the_goods(self):
         on_fee = [{"charge_type": "Actual", "account_head": FEES, "tax_amount": 25.0}, {"charge_type": "On Previous Row Amount", "account_head": "Delivery tax - S", "row_id": "1", "rate": 8.0}]
         bare = {"items": [{"item_code": "A", "amount": 100.0}], "taxes": on_fee}
-        self.assertEqual(route.untaxed(bare), bare["items"][0])     # the till may charge tax on it: the agent is told
+        self.assertEqual(route.untaxed(bare), bare["items"][:1])     # the till may charge tax on it: the agent is told
         self.assertEqual(route._tax_note(bare), "")                 # and the fee's own tax is never read as another store's
         goods = {"charge_type": "On Net Total", "account_head": "City tax - S", "rate": 5.0}
-        self.assertIsNone(route.untaxed(dict(bare, taxes=[goods])))
+        self.assertEqual([], route.untaxed(dict(bare, taxes=[goods])))
         self.assertIn("City tax - S at 5%", route._tax_note(dict(bare, taxes=[goods, *on_fee])))
 
     def test_f21_every_answer_fits_and_the_agents_next_step_comes_first(self):

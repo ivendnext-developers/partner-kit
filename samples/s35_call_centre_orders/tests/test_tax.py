@@ -220,10 +220,11 @@ class TaxTest(unittest.TestCase):
         west, none, taken_off = ("West 5", '{"West tax": 5.0}'), (None, "{}"), ("", "{}")
         for a, b, rows, starts in ((west, none, [row("West tax")], "There is no sales tax on B, though it is set now. If the customer owes tax, delete that line and add it again"),
                                    (west, west, [], "This order carries no sales tax. If the customer owes tax, delete its lines and add them again"),      # somebody took the rows off
-                                   (taken_off, taken_off, [], "There is no sales tax on A, though it is set now. If the customer owes tax,"),              # somebody took the templates off
-                                   (taken_off, none, [], "There is no sales tax on A, though it is set now.")):
+                                   (taken_off, taken_off, [], "There is no sales tax on A and B, though it is set now. If the customer owes tax,"),              # somebody took the templates off
+                                   (taken_off, none, [], "There is no sales tax on A and B, though it is set now.")):
             o = {**two(a, b), "taxes": rows}
             charge(o)
+            self.assertFalse(route.never_taxed(o))                                                     # the press asks for no tax at all
             m = self.given(o)
             self.assertEqual((m["level"], self.tenant.writes), ("warning", []), m["body"])
             self.assertTrue(m["body"].startswith(starts), m["body"])
@@ -266,6 +267,76 @@ class TaxTest(unittest.TestCase):
         self.given(self.entered_before(rows=[row("East tax"), row("West tax")], taxes_and_charges="By store"))
         self.assertEqual(self.now(), (WEST, 245.0, {"East tax": 0.0, "West tax": 11.67}))
         self.assertNotIn("taxes", self.tenant.writes[0][1])
+
+    LEFT = "There is no sales tax on {}, though it is set now. If the customer owes tax, delete that line and add it again, then press Send to store. This order"
+    BOTH_LEFT = "There is no sales tax on A and B, though it is set now. If the customer owes tax, delete those lines and add them again, then press Send to store. "
+    ROWS_TOO = "If not, delete the tax rows, or the invoice can charge it. "
+
+    def freed(self, *codes, never=(), **k):
+        """Entered at East for West; the agent emptied *Item Tax Template* on the lines of ``codes``. ``never``: the lines that never had one."""
+        o = order(**k)
+        for ln in o["items"]:
+            if ln["item_code"] in codes + tuple(never):
+                ln.update(item_tax_template="" if ln["item_code"] in codes else None, item_tax_rate="{}")
+        charge(o)
+        return o
+
+    def templates(self):
+        return [ln.get("item_tax_template") for ln in self.tenant.orders["SO-0001"]["items"]]
+
+    def test_t29_a_template_that_a_person_took_off_stays_off_in_a_move(self):
+        for o in (self.freed("A", "B"), self.freed("A", "B", rows=())):                                 # the tax rows left at 0, or deleted too
+            m = self.given(o)
+            self.assertEqual((self.now()[:2], sum(self.now()[2].values()), self.templates()), ((WEST, 233.33), 0, ["", ""]))
+            self.assertNotIn("taxes", self.tenant.writes[0][1])
+            self.assertEqual((m["title"], m["level"]), ("Check the sales tax", "warning"))
+            self.assertTrue(m["body"].startswith(self.BOTH_LEFT + self.ROWS_TOO * bool(o["taxes"]) + "This order"), m["body"])     # Desk's invoice fills an empty template again
+            m = self.press()[1]["message"]
+            self.assertEqual((m["title"], len(self.tenant.writes)), ("Already with its store", 1))
+            self.tenant.orders["SO-0001"]["territory"] = "East"                                          # and back to the first store
+            self.press()
+            self.assertEqual((self.now()[:2], sum(self.now()[2].values())), ((EAST, 233.33), 0))
+
+    def test_t30_one_line_taken_off_and_the_other_takes_the_new_stores_tax(self):
+        for off, tax, total, left in (("A", 1.67, 235.0, ["", "West 5"]), ("B", 10.0, 243.33, ["West 5", ""])):
+            m = self.given(self.freed(off))
+            self.assertEqual((self.now(), self.templates()), ((WEST, total, {"East tax": 0.0, "West tax": tax}), left))
+            self.assertTrue(m["body"].startswith(self.LEFT.format(off).removesuffix("This order")), m["body"])
+            self.assertNotIn("delete the tax rows", m["body"])                                           # the other line's tax is on them
+        self.given(self.freed("B"), taxes={WEST: {"A": T5}})                                             # a line freed at a store with no tax for it: sent, never refused
+        self.assertEqual(self.now()[:2], (WEST, 243.33))
+
+    def test_t33_every_line_taken_off_is_said_behind_one_that_never_carries_tax(self):
+        food = {"name": "row-9", "item_code": "Rice", "qty": 1, "rate": 50.0, "net_rate": 50.0, "amount": 50.0, "warehouse": EAST, "item_tax_template": None, "item_tax_rate": "{}"}
+        for off, total, said in ((("A", "B"), 283.33, self.BOTH_LEFT + self.ROWS_TOO), (("B",), 293.33, self.LEFT.format("B").removesuffix("This order"))):
+            o = self.freed(*off)
+            o["items"].insert(0, dict(food))                                                             # listed first, with no tax anywhere
+            charge(o)
+            m = self.given(o)
+            self.assertEqual((self.now()[1], m["title"]), (total, "Check the sales tax"))
+            self.assertTrue(m["body"].startswith(said), m["body"])
+        self.assertIn("A, B and 2 more, though", route.left_off({}, ["A", "B", "C", "A", "D"]))
+
+    def test_t31_a_line_never_set_beside_one_taken_off(self):
+        class Fills(FakeTenant):                                                                         # as a real site: a save fills a template that is unset, never one that is empty
+            def write(self, name, body):
+                super().write(name, body)
+                for ln in self.orders[name]["items"]:
+                    if ln.get("item_tax_template") is None:
+                        ln["item_tax_template"], ln["item_tax_rate"] = T5[0], json.dumps(T5[1])
+        self.use(Fills([self.freed("A", never="B")], tree=TREE, warehouses=HOUSES, taxes=BOTH))
+        for _ in range(2):                                                                               # every template that the order had is off: nobody pays tax, however often it is pressed
+            self.press()
+            self.assertEqual((self.now()[1], self.templates(), len(self.tenant.writes)), (233.33, ["", ""], 1))
+        o = self.freed("A", never="B")
+        o["items"].append(dict(order()["items"][1], name="row-2"))                                       # one is kept: the line never set takes the new store's tax, as before
+        self.given(o)
+        self.assertEqual((self.now()[1], self.templates()), (269.99, ["", "West 5", "West 5"]))          # 266.66 + 5% of 66.66
+
+    def test_t32_a_tax_typed_by_hand_on_a_freed_order_is_said_and_not_doubled(self):
+        m = self.given(self.freed("A", "B", rows=[row("East tax", rate=10)]))
+        self.assertEqual((self.now()[1], self.templates()), (256.66, ["", ""]))
+        self.assertIn("It charges East tax at 10%, typed on the order.", m["body"])
 
     def test_t18_the_top_of_the_tree_asks_for_a_district(self):
         m = self.given(order(to="All"))
