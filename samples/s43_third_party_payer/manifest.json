@@ -423,14 +423,14 @@
      "fieldname": "program_sec",
      "fieldtype": "Section Break",
      "label": "Patient program",
-     "description": "For a drug maker's program: free packs after so many bought, and a limit for each customer. Each item is counted by itself, in its stock unit, at all your stores."
+     "description": "For a drug maker's program: free packs after so many bought, and a limit for each customer. Each item is counted by itself, in its stock unit, at all your stores. Set the plan's Co-pay % to 100 when the customer pays for the packs they buy: at 0, the payer is billed for every pack."
     },
     {
      "fieldname": "buy_units",
      "fieldtype": "Int",
      "label": "Units to buy",
      "non_negative": 1,
-     "description": "0: no free units. What the customer bought of the item since they joined counts, on this plan or with no payer, less what came back."
+     "description": "Fill in both this and the next: with one alone, nothing is free. What the customer bought of the item since they joined counts, on this plan or with no payer, less what came back."
     },
     {
      "fieldname": "free_units",

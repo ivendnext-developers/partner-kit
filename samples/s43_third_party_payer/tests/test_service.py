@@ -709,6 +709,9 @@ def contract_errors(kind, answer):
     return contract._errors(SCHEMA["$defs"][kind], answer, SCHEMA)
 
 
+copay_keys = {"copay_percent", "copay_order", "buy_units", "free_units", "patient_units", "patient_days"}
+
+
 class Program(Base):
     """A plan's patient program: after 2 packs bought, 1 free, counted from the customer's own booked sales. Each sale is asked of the
     service, then booked as the till books it: on the payer with the answer it gave, or as an ordinary sale when it pays nothing."""
@@ -772,15 +775,40 @@ class Program(Base):
         self.ring(1, payer=False, doctype="Sales Invoice")
         self.assertEqual(self.held(), (2, 0, 0))
         self.shop.book("other", [{"name": "o1", "item_code": self.PACK, "qty": 2, "amount": 200, "payer_share": "160"}], payer_plan="Generic Gold")
+        self.shop.record_of("other")["answer"] = '{"another": "plan"}'
+        self.shop.sent.clear()
         self.assertEqual(self.held(), (2, 0, 0))
+        self.assertNotIn("another", json.dumps(self.shop.sent))                 # its answer never left the store
         self.assertEqual(self.ask((self.PACK, 1, 1))["totals"]["payer_share_minor"], 10000)
 
     def test_a_till_sales_own_posting_is_not_a_second_purchase(self):
         self.ring(1, payer=False)
         row = {"idx": 1, "item_code": self.PACK, "qty": 1, "conversion_factor": 1, "amount": 100}
-        self.shop.add("Sales Invoice", name="posted", docstatus=1, customer="C1", posting_date="2026-10-23", items=[dict(row, name="p1", pos_invoice="S1")])
-        self.shop.add("Sales Invoice", name="rolled", docstatus=1, customer="C1", posting_date="2026-10-23", is_consolidated=1, items=[dict(row, name="p2")])
+        self.shop.add("Sales Invoice", name="posted", docstatus=1, customer="C1", posting_date="2026-10-23", is_consolidated=1, items=[dict(row, name="p1")])
         self.assertEqual(self.held(), (1, 0, 0))
+
+    def test_an_order_counts_when_it_is_delivered_once(self):
+        """As the site books one: the order, a delivery for each visit, and an invoice posted from each delivery. The return of a delivered
+        pack names the order's line."""
+        def doc(doctype, name, qty, mode=None, was=None, of=None, order=None, **kw):
+            item = {"idx": 1, "name": f"{name}-1", "item_code": self.PACK, "qty": qty, "conversion_factor": 1, "amount": qty * 100, "sales_order": order,
+                    "transaction_mode": mode, "custom_original_transaction_mode": was, "pos_invoice_item": of}
+            self.shop.add(doctype, name=name, docstatus=1, customer="C1", posting_date="2026-10-23", items=[item], **kw)
+        doc("POS Invoice", "ORD", 3, "Order", custom_sale_order_reference_number="SO-1")
+        doc("POS Invoice", "QUO", 5, "Quotation")
+        self.assertEqual(self.held(), (0, 0, 0))
+        doc("POS Invoice", "DLV", 1, "Delivery", "Order", "ORD-1")
+        doc("Sales Invoice", "POSTED", 1, order="SO-1")
+        self.assertEqual(self.held(), (1, 0, 0))
+        doc("POS Invoice", "DLV2", 2, "Delivery", "Order", "ORD-1")
+        self.assertEqual(self.held(), (3, 0, 0))
+        doc("POS Invoice", "BACK", -1, "Sale Return", None, "ORD-1")
+        self.assertEqual(self.held(), (2, 0, 0))
+        doc("POS Invoice", "PAID", 1, "FulFillment")                             # paid today, collected tomorrow
+        doc("POS Invoice", "HAND", 1, "Delivery", "FulFillment", "PAID-1")
+        self.assertEqual(self.held(), (3, 0, 0))
+        doc("Sales Invoice", "DESK", 1, order="SO-9")                            # an order taken in Desk, invoiced there
+        self.assertEqual(self.held(), (4, 0, 0))
 
     def test_a_cancelled_sale_a_gift_and_another_customers_do_not_count(self):
         for more in ({"docstatus": 2}, {"docstatus": 0}, {"customer": "C2"}):
@@ -823,6 +851,14 @@ class Program(Base):
         self.ring(2, payer=False)
         self.shop.add("POS Invoice", name="blind", docstatus=1, customer="C1", posting_date="2026-10-23", is_return=1,
                       items=[{"idx": 1, "name": "b1", "item_code": self.PACK, "qty": -1, "conversion_factor": 1, "amount": -100}])
+        self.assertEqual(self.held(), (1, 0, 0))
+        self.shop.add("POS Invoice", name="old", docstatus=1, customer="C1", posting_date="2025-12-30", is_return=1,
+                      items=[{"idx": 1, "name": "b2", "item_code": self.PACK, "qty": -1, "conversion_factor": 1, "amount": -100}])
+        self.assertEqual(self.held(), (1, 0, 0))                                # from before the customer joined
+
+    def test_an_invoice_made_in_desk_and_its_credit_note(self):
+        sale, _ = self.ring(2, payer=False, doctype="Sales Invoice")
+        self.back(sale, 1, doctype="Sales Invoice")
         self.assertEqual(self.held(), (1, 0, 0))
 
     def test_terms_changed_since_never_count_a_free_pack_again(self):
@@ -942,6 +978,22 @@ class Program(Base):
             self.assertRaisesRegex(RuntimeError, "started", app.main)
             del os.environ["IVN_SECRET_PAYER"]
             self.assertRaises(SystemExit, app.main)
+
+    def test_the_sample_program_from_the_first_pack_to_the_report(self):
+        """The data set's own terms (2 bought, 1 free, the patient pays 100%, at most 4 free in 365 days): sales, claims, a return, the report."""
+        import dataset
+        terms = dataset.load("datasets/patient_program.json")["plans"][0]
+        self.plan.update({k: v for k, v in terms.items() if k in copay_keys})
+        self.assertEqual([self.ring(1)[1] for _ in range(6)], [100, 100, 0, 100, 100, 0])
+        self.assertEqual(self.ring(9)[1], 700)                                  # 3 more are owed, 2 are left of the 4
+        self.call("/icp/press/claims", press("PP ICP Payer", "GEN-INS"), "claims")
+        report = lambda: (self.call("/icp/press/report", press("PP ICP Plan", "Generic Silver"), "report"), self.shop.rows("PP ICP Sponsor Report")[-1]["csv"].splitlines()[-1])[1]  # noqa: E731
+        self.assertEqual(report(), "2026-10,1,4,4,400.00")
+        self.shop.book("RET", [{"name": "RET-1", "item_code": self.PACK, "qty": -1, "payer_back": "100", "pos_invoice_item": "S3-1"}], is_return=1, payer_claim_ref="GEN-INS-S3")
+        self.call("/icp/press/claims", press("PP ICP Payer", "GEN-INS"), "claims")
+        self.assertEqual(report(), "2026-10,1,3,3,300.00")
+        self.shop.find("PP ICP Claim", "GEN-INS-S6")["status"] = "Rejected"
+        self.assertEqual(report(), "2026-10,1,2,2,200.00")
 
     def test_the_report_says_when_there_is_nothing_and_when_the_file_was_refused(self):
         said = lambda: self.call("/icp/press/report", press("PP ICP Plan", "Generic Silver"), "report")[1]["message"]["body"]  # noqa: E731

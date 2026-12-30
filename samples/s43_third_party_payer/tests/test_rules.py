@@ -386,6 +386,14 @@ class ShareByProduct(unittest.TestCase):
             n += 1
         self.assertEqual(n, 1728 * 6)
 
+    def test_an_exact_half_cent_rounds_up_as_it_does_for_one_share(self):
+        # 41.85 less 10% and 52.00 less 20% is 37.665 + 41.60 = 79.265, whatever the discount and the order it is compared in
+        rows = [{"item_code": "A", "covered": 1, "copay_percent": 10}, {"item_group": "Medicine", "covered": 1}]
+        for da, db in ((0, 0), ("0.37", "20.34"), ("0.74", "21.47"), ("1.48", "23.73")):
+            lines = (("A", "Medicine", Decimal("41.85"), Decimal(da)), ("B", "Medicine", Decimal("52.00"), Decimal(db)))
+            for order in (C.BEFORE_LIMIT, C.AFTER_LIMIT):
+                self.assertEqual(sum(map(Decimal, self.answer(rows, lines=lines, discount_order=order))), Decimal("79.27"), (da, db, order))
+
     def test_a_line_with_no_copay_costs_the_customer_not_one_cent(self):
         rows = [{"item_code": "A", "covered": 1, "no_copay": 1}, {"item_group": "Medicine", "covered": 1}]
         for a, b, c in itertools.product(("0.01", "33.33", "100.00"), ("7.77", "33.35", "4.01"), ("0.05", "12.34", "9.99")):
@@ -418,6 +426,10 @@ class Program(unittest.TestCase):
         self.assertEqual(self.shares(("A", 3, 1), copay_percent=20), [("260.00", "1")])
         rows = [{"item_code": "A", "covered": 1, "extra_pay": 5}]
         self.assertEqual(self.shares(("A", 3, 1), copay_percent=20, formulary=rows)[0][0], "252.00")              # 5 of each of the two, then 20% of 190
+
+    def test_a_full_copay_with_a_maximum_is_not_the_customers_whole(self):
+        # three packs, one free: 100% of the two is 200, and the customer pays 66 of it at most
+        self.assertEqual(self.shares(("A", 3, 1), max_patient_amount=66), [("234.00", "1")])
 
     def test_the_count_is_in_stock_units(self):
         self.assertEqual(self.shares(("A", 30, 10), buy_units=20, free_units=10), [("1000.00", "10")])            # three strips of ten

@@ -75,6 +75,14 @@ class SponsorReport(unittest.TestCase):
         text = K.sponsor_report(K.by_month(self.LINES), ["2026-10"], patients=True)
         self.assertEqual(text, "month,customer,member_number,units,free_units,amount\n2026-10,Ama,7,4,1,340.00\n2026-10,Kofi,8,2,1,66.67\n")
 
+    def test_the_cent_of_a_part_return_never_tips_a_free_unit(self):
+        """One of two packs came back, one of them free: the till still counts the free one as given, whatever the odd cent."""
+        for share, back in (("33.34", "16.67"), ("33.35", "16.68"), ("33.33", "16.67")):
+            line = [dict(sale_date="2026-10-01", customer="Ama", units="2", free_units="1", payer_share=share, payer_back=back)]
+            self.assertTrue(K.sponsor_report(K.by_month(line), ["2026-10"]).splitlines()[1].startswith("2026-10,1,1,1,"), share)
+            line[0]["units"] = "1"                      # the patient paid the other one whole: the plan paid the free one alone
+            self.assertTrue(K.sponsor_report(K.by_month(line), ["2026-10"]).splitlines()[1].startswith("2026-10,1,1,1,"), share)
+
     def test_a_claim_made_before_units_were_kept_counts_its_quantity(self):
         old = [dict(sale_date="2026-10-01", customer="Ama", qty=2, units=None, free_units=None, payer_share="50", payer_back=None)]
         self.assertEqual(K.sponsor_report(K.by_month(old), ["2026-10"]).splitlines()[1], "2026-10,1,2,0,50.00")

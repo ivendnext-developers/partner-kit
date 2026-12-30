@@ -333,9 +333,10 @@ def by_month(lines: list[dict]) -> dict:
         if paid <= back:
             continue
         units, free = D(l.get("units")) or D(l.get("qty")), D(l.get("free_units"))      # a claim made before 0.8.0 has no units
+        came = give_back(units, 1, round(back / paid, 3))                               # the money's own cents never tip a half
         row = out.setdefault((str(l["sale_date"])[:7], l.get("customer") or ""), {"units": ZERO, "free_units": ZERO, "amount": ZERO})
-        row["units"] += units - give_back(units, paid, back)
-        row["free_units"] += free - give_back(free, paid, back)
+        row["units"] += units - came
+        row["free_units"] += free - give_back(free, units, came)
         row["amount"] += paid - back
         row["member_number"] = l.get("member_number") or row.get("member_number")
     return out

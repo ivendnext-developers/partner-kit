@@ -130,7 +130,11 @@ FORMULARY_FIELDS = ["idx", "item_code", "item_group", "covered", "extra_pay", "m
 PROGRAM_FIELDS = ["name", "buy_units", "free_units", "patient_units", "patient_days"]      # a plan's patient program
 # what a program's count reads of this customer's sales of the items on the sale (beside a Desk invoice's own marks)
 BOUGHT_SALES, BOUGHT_ITEMS = ["name", "posting_date", LINK], ["name", "idx", "item_code", "qty", "conversion_factor", "amount"]
-BOUGHT_RECORDS = ["name", "sale_doctype", "sale", DOOR["plan"], DOOR["journal"], "answer"]
+BOUGHT_RECORDS = ["name", "sale_doctype", "sale", DOOR["plan"], DOOR["journal"]]
+# a till order is never the sale: each delivery of it is (the store's own sales figure counts so). An order's line, a quotation's,
+# and the hand-over of goods sold before are no purchase
+MODE, MODE_WAS, ORDER_OF = "transaction_mode", "custom_original_transaction_mode", "custom_sale_order_reference_number"
+SOLD_MODES = ("", "Sale", "FulFillment")
 RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber", "prescriber_licence", "journal", "payer_customer", "member_label", "service")]
 RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
 # the app's own records that this service writes back, by every field it uses. A save clears a line's field that is sent without
@@ -568,12 +572,12 @@ class Service:
 
         def sales(doctype):
             self.local.t0 = t0
-            desk = doctype == "Sales Invoice"           # a till sale's own posting is one too: it names the till's sale
-            own, of = [*BOUGHT_SALES, *["is_consolidated"] * desk], [*BOUGHT_ITEMS, *(["sales_invoice_item", "pos_invoice"] if desk else ["pos_invoice_item"])]
+            desk = doctype == "Sales Invoice"
+            own, of = [*BOUGHT_SALES, "is_consolidated" if desk else ORDER_OF], [*BOUGHT_ITEMS, *(["sales_invoice_item", "sales_order"] if desk else ["pos_invoice_item", MODE, MODE_WAS])]
             got = self._among(shop, doctype, [*own, *(f"items.{f} as line_{f}" for f in of)], (f"{doctype} Item", "item_code"), codes,
                               ["customer", "=", customer], ["docstatus", "=", 1])
             return [dict(r, doctype=doctype, sold=r.get("line_sales_invoice_item" if desk else "line_pos_invoice_item")) for r in got
-                    if r.get("line_name") and not (desk and (int(r.get("is_consolidated") or 0) or r.get("line_pos_invoice")))]
+                    if r.get("line_name") and not int(r.get("is_consolidated") or 0)]       # a till sale's own posting
 
         def joined():
             self.local.t0 = t0
@@ -583,7 +587,14 @@ class Service:
             rows = [r for some in got for r in some.result()]
             # a renewal is a new member: the first of them says when the customer joined
             since = min((str(m.get("valid_from") or m["creation"])[:10] for m in members.result()), default=day)
-        recs = {r["name"]: r for r in self._among(shop, RECORD, BOUGHT_RECORDS, "name", {r[LINK] for r in rows if r.get(LINK)})}
+        # and what the site posts when a till order is delivered
+        orders = {r[ORDER_OF] for r in rows if r.get(ORDER_OF)}
+        rows = [r for r in rows if not (r["doctype"] == "Sales Invoice" and r.get("line_sales_order") in orders)]
+        links = {r[LINK] for r in rows if r.get(LINK)}
+        with ThreadPoolExecutor(max_workers=2) as pool:             # another plan's answers stay in the store
+            given_ = pool.submit(self._among, shop, RECORD, ["name", "answer"], "name", links, [DOOR["plan"], "=", plan])
+            recs = {r["name"]: r for r in self._among(shop, RECORD, BOUGHT_RECORDS, "name", links)}
+            answers = {r["name"]: json.loads(r.get("answer") or "{}") for r in given_.result()}
         after = (datetime.date.fromisoformat(day) - datetime.timedelta(days=min(days, 36500))).isoformat() if days > 0 else ""
         out, sold = {c: {"bought": C.ZERO, "free": C.ZERO, "used": C.ZERO} for c in codes}, {}
         units = {r["line_name"]: C.D(r["line_qty"]) * (C.D(r.get("line_conversion_factor")) or 1) for r in rows}
@@ -591,20 +602,29 @@ class Service:
             n, date = units[r["line_name"]], str(r["posting_date"])
             if n <= 0 or C.D(r.get("line_amount")) <= 0:            # a return's line, or a gift of the store's
                 continue
+            mode, was = r.get(f"line_{MODE}") or "", r.get(f"line_{MODE_WAS}")
+            delivered = mode == "Delivery" and was == "Order"
+            if not delivered and mode not in SOLD_MODES and r["doctype"] == "POS Invoice":
+                continue
             free = paid = C.ZERO
+            # a delivered order comes back on the order's own line, however many deliveries it had
+            key = r["sold"] if delivered and r["sold"] else r["line_name"]
             if r.get(LINK):
                 rec = recs.get(r[LINK])
                 if not rec:                                         # never counted on part of the sales
                     raise ShopUnreadable("a sale's payer record did not come")
                 if (rec.get("sale_doctype"), rec.get("sale")) != (r["doctype"], r["name"]) or rec.get(DOOR["plan"]) != plan or not rec.get(DOOR["journal"]):
                     continue                                        # as ``used`` reads them; and another plan's
-                said = json.loads(rec.get("answer") or "{}")
+                if r[LINK] not in answers:
+                    raise ShopUnreadable("a sale's payer answer did not come")
+                said = answers[r[LINK]]
                 free = C.free_of(said.get("code")).get(r["line_idx"], C.ZERO)
                 line = next((l for l in said.get("lines") or [] if l.get("line_id") == f"L{r['line_idx']}"), {})
                 paid = round(C.D(line.get("covered_qty")) * (C.D(r.get("line_conversion_factor")) or 1), 6)
             elif date < since:
                 continue
-            sold[r["line_name"]] = (r["line_item_code"], n, free, paid if date > after else C.ZERO)
+            _, had, *_ = sold.get(key, ("", C.ZERO))
+            sold[key] = (r["line_item_code"], had + n, free, paid if date > after else C.ZERO)
         back = {}
         for r in rows:
             if units[r["line_name"]] < 0:
@@ -936,10 +956,12 @@ class Service:
         firsts = [datetime.date(year + (month - 1 - i) // 12, (month - 1 - i) % 12 + 1, 1).isoformat() for i in range(REPORT_MONTHS - 1, -2, -1)]
 
         def read(span):
-            return self._list(shop, self.dt("Claim"), ["name", "sale_date", "customer", "member_number", *(f"lines.{f} as l_{f}" for f in REPORT_LINES)],
+            return self._list(shop, self.dt("Claim"), ["name", "sale_date", "customer", "member_number", "status", "received", *(f"lines.{f} as l_{f}" for f in REPORT_LINES)],
                               [["plan", "=", plan_name], ["sale_date", ">=", span[0]], ["sale_date", "<", span[1]]])
         with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
             rows = [r for some in pool.map(read, zip(firsts, firsts[1:])) for r in some]
+        # one that the payer refused, or that was billed to the customer since, is nothing the sponsor owes
+        rows = [r for r in rows if r.get("status") not in (K.REJECTED, K.BILLED) or C.D(r.get("received"))]
         found = K.by_month([r | {f: r.get(f"l_{f}") for f in REPORT_LINES} for r in rows])
         if not found:
             return {"text": f"No claim of {plan_name} in the last {REPORT_MONTHS} months. Press Build claims first.", "level": "warning"}

@@ -25,4 +25,4 @@ A payer service, from sample S43 (`samples/s43_third_party_payer`). The drug mak
 - The report counts the plan's claims: packs that the patient paid in full are not in it.
 
 ## Tell the customer
-Your enrolled patients get their free pack at the till by themselves, at any of your stores, and the drug maker is billed for it with a report by month.
+When the cashier presses Payer for an enrolled patient, at any of your stores, the till knows which pack is free, and the drug maker is billed for it with a report by month.

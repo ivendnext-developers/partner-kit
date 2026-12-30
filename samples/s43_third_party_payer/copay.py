@@ -329,13 +329,15 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         in_g = min(w_g, limit) if limit > 0 else w_g
         in_n = in_g * k
     percents = {part[3] for part in parts}
-    several, p = len(percents) > 1, min(percents, default=ZERO)
+    # more than one co-pay on this sale, or none where the plan has one (free units alone): each line keeps its own
+    several = len(percents) > 1 or ZERO in percents and D(plan.get("copay_percent")) > 0
+    p = min(percents, default=ZERO)
     copay = p * (in_g if plan.get("copay_order", BEFORE_DISCOUNT) == BEFORE_DISCOUNT else in_n)
     if cap > 0:
         copay = min(copay, cap)
     copay = min(copay, in_n)
     weight = {i: out[i][2] for i in cov}            # what the payer's share is spread by: each covered line's amount
-    if several:                                     # more than one co-pay on this sale: each line keeps its own
+    if several:
         before = plan.get("copay_order", BEFORE_DISCOUNT) == BEFORE_DISCOUNT
         each = [(i, n * in_n / w_n, min(own * (g * in_g / w_g if before else n * in_n / w_n), n * in_n / w_n)) for i, n, g, own in parts]
         copay = whole = sum((c for _, _, c in each), ZERO)
@@ -344,7 +346,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         weight = dict.fromkeys(cov, ZERO)
         for i, inside, c in each:
             weight[i] += inside - (c * copay / whole if whole else ZERO)
-        copay = _q(copay, 12)                       # the divisions above end in a 25th digit: never the cent that a half rounds to
+        in_n, copay = _q(in_n, 12), _q(copay, 12)   # the divisions above end in a 25th digit: never the cent that a half rounds to
     payer_total = _q(in_n - copay, places)
     if request.get("payer_cap") is not None:      # never more than the sale's rounded total: the rounding is the patient's
         payer_total = max(min(payer_total, _q(D(request["payer_cap"]), places)), ZERO)
