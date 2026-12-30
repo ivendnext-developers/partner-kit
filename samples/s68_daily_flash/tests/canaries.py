@@ -28,6 +28,7 @@ CL = "test_calendar.Calendar."
 NT, TW = "test_notes.Notes.", "test_two_weeks.TwoWeeks."
 
 SD = "test_shut_days.ShutDays."
+OA = "test_one_a_day."
 CANARIES = [
     ("a report moved to the background is run now", S, ', "ignore_prepared_report": 1}', "}",
      "test_service.ShopApi.test_a_report_moved_to_the_background_is_run_now_and_one_too_slow_is_said_as_late"),
@@ -223,7 +224,7 @@ CANARIES = [
     ("a request line a site accepts", S, "CHUNK_BYTES = 2000", "CHUNK_BYTES = 200000", V + "test_v15_a_long_list_of_stores_is_read_in_lines_a_site_accepts"),
     ("the share of target reads the days with one", S, '("target", ">", 0))', '("store", "is", "set"))', PE + "test_p1_the_month_is_made_once_and_every_figure_is_the_hand_count"),
     ("one refused season stops no other", S, "me, t, seen)\n            except TenantError as e:\n                if not e.code or e.code == 401 or e.code >= 500:", "me, t, seen)\n            except TenantError as e:\n                if True:", PE + "test_p11_one_season_the_site_refuses_does_not_stop_the_others"),
-    ("no target, no month", S, "if self.targets_of(door, self.warehouses(door, company, t), first, last, t):", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
+    ("no target, no month", S, "if self.targets_of(door, self.warehouses(door, company, t), first, last, t)[0]:", "if True:", PE + "test_p3_no_target_no_month_and_an_order_of_the_day_counts_nothing_today"),
     ("up to yesterday", S, '["flash_date", "between", [first.isoformat(), min(last, yesterday).isoformat()]]', '["flash_date", "between", [first.isoformat(), last.isoformat()]]', PE + "test_p4_todays_flash_made_by_hand_is_not_in_it_yet"),
     ("an old period with a flash changed since is worked out again", S, " and not any(c == r", " and any(c != r", PE + "test_p5_a_flash_worked_out_again_moves_its_month_an_old_one_too"),
     ("a retailer's own month stands", S, "if e.code != 409:       # someone's own period has the month", "if True:       # someone's own period has the month", PE + "test_p6_a_retailers_own_december_stands"),
@@ -236,7 +237,7 @@ CANARIES = [
     ("at this rate is the whole target's share", PP_, 'round(v["whole"] * v["on"] / v["target"])', 'round(v["sales"])', PE + "test_p12_one_store_ahead_and_one_behind_the_furthest_behind_first_and_where_each_ends"),
     ("a finished month ended at all its sales", PP_, 'rate = v["sales"] if over', 'rate = v["on"] if over', PE + "test_p18_a_finished_month_ended_at_what_it_sold_the_days_with_no_target_too"),
     ("a late update fills the periods that are over", S, "if b < since and not before and", "if b < since and", PE + "test_p19_a_site_updated_weeks_later_gets_the_new_figures_on_the_periods_that_are_over"),
-    ("a target on a group is no store's", S, 'stores = {w["name"] for w in places if not w.get("is_group")}', 'stores = {w["name"] for w in places}', PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
+    ("a target on a group is no store's", S, 'stores, within = {w["name"] for w in places if not w.get("is_group")},', 'stores, within = {w["name"] for w in places},', PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
     ("a target to come is said", PP_, 'NOT_YET if v["whole"] else NO_TARGET', "NO_TARGET", PE + "test_p20_a_target_on_a_group_of_stores_is_no_stores_and_one_to_come_is_said"),
     ("a site not updated keeps its open flashes unwritten", D, '"hour_lines", "compared"}', '"hour_lines"}', C + "Changed.test_a_record_of_an_earlier_version_is_not_written_again_for_fields_it_lacks"),
     ("the print leaves a store with no target blank", "manifest.json", "{% if r.target %}{{ gap.format(r.against) }}{% endif %}</td><td class=\\\"n\\\">{{ r.vs_target", "{{ gap.format(r.against) }}</td><td class=\\\"n\\\">{{ r.vs_target", PE + "test_p22_the_print_adds_up_the_areas_and_leaves_what_has_no_target_blank"),
@@ -325,6 +326,25 @@ CANARIES = [
     ("a closing's invoice last year is no sale of its own", S, 'sales("Sales Invoice", sorted(before), [*INVOICED, some])', 'sales("Sales Invoice", sorted(before), [some])', SD + "test_what_is_no_sale_never_counts_as_last_years"),
     ("a flash never worked out is taken up again", S, ' or not r.get("worked_out_at"))]', ")]", SD + "test_a_shut_days_flash_never_worked_out_is_worked_out_by_a_later_pass_and_an_approved_one_is_left"),
     ("a shut day never costs yesterday its flash", S, "        except TenantError as e:        # never in the way of a day that sold: the next pass looks again\n            out", "        except ValueError as e:\n            out", SD + "test_a_read_of_the_shut_days_that_fails_never_costs_yesterday_its_flash"),
+    # 0.10: one target, and one door count, for a store and day
+    ("two targets for a day are not added up", D, "    targets, more = one_a_day(targets)\n", "    more = []\n    targets = [{**r, 'amount': sum(_num(x.get('amount')) for x in targets if x.get('store') == r.get('store'))} for r in targets]\n", OA + "Flash.test_the_one_changed_last_counts_whole_and_the_flash_names_the_store"),
+    ("the one changed last counts", D, "    for r in sorted(rows, key=lambda r: (str(r.get(\"modified\") or \"\"), str(r.get(\"name\") or \"\"))):", "    for r in rows:", OA + "Flash.test_the_one_changed_last_counts_whole_and_the_flash_names_the_store"),
+    ("the flash names the store with two", D, "summary_of(out) + more_than_one(more)", "summary_of(out)", OA + "Flash.test_the_one_changed_last_counts_whole_and_the_flash_names_the_store"),
+    ("another company's store is not named", D, "    more = [store for store, _ in more if store in by_store]", "    more = [store for store, _ in more] or [str(r.get('store')) for r in targets if r.get('store') not in by_store]", OA + "Flash.test_an_ordinary_day_and_another_companys_store_say_nothing"),
+    ("five are named and the rest counted", D, "NAMED = 5 ", "NAMED = 5000 ", OA + "Flash.test_five_are_named_and_the_rest_counted"),
+    ("the month counts one of two", S, '        two = self.more_than_one(door, fls.TARGET, "target_date", within, t)', "        two = False", OA + "Month.test_two_targets_for_a_day_count_once_and_the_month_names_the_day"),
+    ("the month names the day", PP_, "if days else EMPTY) + more", "if days else EMPTY)", OA + "Month.test_two_targets_for_a_day_count_once_and_the_month_names_the_day"),
+    ("every target is read only where a day has two", S, "return any(fls._num(r.get(\"held\")) > 1 for r in top)", "return True", OA + "Month.test_every_target_is_read_only_where_a_day_has_two"),
+    ("the morning flash reads which target was changed last", S, 'lambda: door.rows(fls.TARGET, TARGET_FIELDS, [["target_date", "=", d]]', 'lambda: door.rows(fls.TARGET, ["name", "store", "target_date", "amount", "last_year"], [["target_date", "=", d]]', OA + "Flash.test_the_morning_flash_reads_which_was_changed_last"),
+    ("the days are to be noted where a flash is already made", PP_, "made = bool(days) and days[0] <= yesterday", "made = False", OA + "Month.test_a_flash_already_made_may_still_hold_both_and_the_month_says_what_to_do_first"),
+    ("a day to come has no flash to press", PP_, "made = bool(days) and days[0] <= yesterday", "made = True", OA + "Month.test_two_targets_for_a_day_count_once_and_the_month_names_the_day"),
+    ("a file loaded twice is said by day", PP_, "if len(pairs) <= fls.NAMED else", "if True else", OA + "Month.test_a_file_loaded_twice_is_said_by_day"),
+    ("the counts are read with when they were made", S, '*visits.FILLED, "creation", "modified"', '*visits.FILLED, "modified"', OA + "Counts.test_the_one_made_last_counts_when_the_sheet_came_first"),
+    ("of two counts one counts", VP, "why = LEFT_OUT if counts is False else ", "why = ", OA + "Counts.test_the_one_made_last_counts_and_each_says_so"),
+    ("the count made last counts", VP, "n == max(same)[1]", "n == min(same)[1]", OA + "Counts.test_the_one_made_last_counts_and_each_says_so"),
+    ("an old pair is found, and mended", S, "        again = self.counted_twice(door, t)", "        again = []", OA + "Counts.test_a_pair_from_before_is_found_whatever_its_day_and_mended_when_one_is_deleted"),
+    ("the other count of a day is worked out with it", S, '            if (r["store"], visits.day_of(r["day"])) in asked:', "            if False:", OA + "Counts.test_a_second_count_of_an_old_day_changes_the_first_and_its_week"),
+    ("the site lets no second target in", "manifest.json", '"rule_name": "PP FLS one target a store and day",\n   "record_type": "PP FLS Target",\n   "kind": "unique_across",\n   "mode": "refuse"', '"rule_name": "PP FLS one target a store and day",\n   "record_type": "PP FLS Target",\n   "kind": "unique_across",\n   "mode": "flag"', OA + "Manifest.test_the_site_lets_no_second_one_in_and_reads_the_day_by_an_index"),
     ("a chain with no gap is not read again", S, "        if not bare:\n            return []\n", "", SD + "test_a_chain_with_no_gap_costs_no_read_more"),
 ]
 

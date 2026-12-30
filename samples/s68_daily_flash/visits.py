@@ -22,6 +22,9 @@ ROW_FILLED = ("bought", "share")
 TWICE = "{0} is there twice. Keep one row for each hour."
 NO_TILL = "No till sells from this store, so nobody could be counted as buying. Check the store."
 NOT_YET = "This day has not come yet."
+OTHER = "another count for this day"           # in the note of each of two counts of one store and day (0.10)
+COUNTS = "This store has " + OTHER + ". This one was made last, so it counts. An Accounts Manager deletes the wrong one."
+LEFT_OUT = "This store has " + OTHER + ", made later, and that one counts. An Accounts Manager deletes the wrong one."
 OUTSIDE = "{0} {1} in hours with no count, so {2} left out."
 
 
@@ -82,26 +85,35 @@ def by_hour(rows: list, tills: dict, offsets: dict) -> dict:
     return out
 
 
-def figures(day: datetime.date, today: datetime.date, hours: list, sold: dict, has_till: bool) -> dict:
+def which_count(recs) -> dict:
+    """{the count's name: whether it counts} for the counts of a store and day that has more than one: the one made last (0.10). A count's
+    name holds its day as it was typed, so one loaded from a sheet stood beside one the counter's system sent."""
+    held: dict = {}
+    for r in recs:
+        held.setdefault((r["store"], r["at"]), []).append((str(r.get("creation") or ""), r["name"]))
+    return {n: n == max(same)[1] for same in held.values() if len(same) > 1 for _, n in same}
+
+
+def figures(day: datetime.date, today: datetime.date, hours: list, sold: dict, has_till: bool, counts: bool | None = None) -> dict:
     """What the pass fills on one record: ``FILLED`` (less ``week_share``) and ``hours``, its rows as they stand with ``bought``
     and ``share``. ``hours``: the record's rows (``name``, ``hour``, ``visitors``); ``sold``: {hour: sales} of that store and day.
 
     An hour with no row has no count: its sales are left out of the share, and said. Until a day can be worked out its share is
-    empty, never 0%."""
+    empty, never 0%. ``counts``: whether this one counts, where the store has more than one for the day; else None."""
     names = [_int(r.get("hour")) for r in hours]
     twice = sorted({h for h in names if names.count(h) > 1})
-    why = TWICE.format(hour_words(twice[0])) if twice else NOT_YET if day > today else "" if has_till else NO_TILL
+    why = LEFT_OUT if counts is False else TWICE.format(hour_words(twice[0])) if twice else NOT_YET if day > today else "" if has_till else NO_TILL
     lines = []
     for r in hours:
         h, visitors = _int(r.get("hour")), _int(r.get("visitors"))
         got = 0 if why else sold.get(h, 0)
         lines.append({"name": r.get("name"), "hour": str(h), "visitors": visitors, "bought": got, "share": "" if why else pct(got, visitors)})
     visitors, bought = sum(x["visitors"] for x in lines), sum(x["bought"] for x in lines)
+    share = "" if why else pct(bought, visitors)
     outside = 0 if why else sum(n for h, n in sold.items() if h not in names)
     if outside and day < today:                 # today's next hours are still to be counted
         why = OUTSIDE.format(outside, "sale was" if outside == 1 else "sales were", "it is" if outside == 1 else "they are")
-        return {"visitors": visitors, "bought": bought, "share": pct(bought, visitors), "note": why, "hours": lines}
-    return {"visitors": visitors, "bought": bought, "share": "" if why else pct(bought, visitors), "note": why, "hours": lines}
+    return {"visitors": visitors, "bought": bought, "share": share, "note": " ".join(x for x in (why, COUNTS if counts else "") if x), "hours": lines}
 
 
 def week_of(day: datetime.date, days: dict) -> str:
