@@ -36,6 +36,14 @@ class Manifest(unittest.TestCase):
         self.assertEqual(CARD["autoname"], "field:card_key")
         self.assertEqual((FIELDS["PP GCS Card"]["card_key"].get("unique"), FIELDS["PP GCS Card"]["card_key"].get("reqd")), (1, 1))
 
+    def test_no_box_above_the_list_asks_for_a_right_a_sales_manager_lacks(self):
+        # A site made new on 26.12.0 gives Sales Manager no right on till sales: a box that picks one finds nothing and says nothing.
+        # The card is named by its sale's number, so the ID box finds it.
+        self.assertIn("Sales Manager", {p["role"] for p in CARD["permissions"] if p["read"]})
+        boxes = {f["fieldname"] for f in CARD["fields"] if f.get("in_standard_filter")}
+        self.assertEqual(boxes, {"status", "customer"})
+        self.assertEqual(FIELDS["PP GCS Card"]["sale"]["in_standard_filter"], 0)     # written, not left out: an update keeps what a version leaves out
+
     def test_every_card_field_the_service_writes_is_declared(self):
         src = (SAMPLE / "service" / "cards.py").read_text()
         written = set(re.findall(r'"(\w+)": ', src.split("def issue_one")[1].split("# ---------- 3")[0])) - {"doctype"}

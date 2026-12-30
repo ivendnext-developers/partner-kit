@@ -101,6 +101,11 @@ If you run the service yourself, it checks the call with the secret the install 
 
 ## Versions
 
+### Manifest 0.3.1
+
+- **A box that found nothing is gone from the list of earned cards.** *Sale that earned it* stood above the list as a Link, so it asked for a right on *POS Invoice*. A site made new on release 26.12.0 gives *Sales Manager* none: the box offered no sale, left every card on the list and said nothing. The card is named by its sale, so typing the end of the sale's number in the **ID** box finds it. `in_standard_filter` is written as 0, because an update keeps a property that the new version leaves out.
+- The manifest alone: the service is unchanged, and no new right is needed.
+
 ### 1.4.0
 
 - **An exchange made from its receipt keeps the card.** A size swap at the same price voided it, because the service took the return off the first sale and did not count what store credit paid on the new one. The first sale, its return and the new sale now count as one purchase (*An exchange*, above). An order's goods are the same.

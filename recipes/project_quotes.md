@@ -69,7 +69,7 @@ The print format *PP PQT Project sheet* (Jinja) places the store's **Letter Head
                        order_by="transaction_date asc", limit=200) %}
 ```
 
-`ivn_rows` reads with the rights of the person printing ([the readers](../contracts/pages/print_template_readers.md)): a section lists only the documents that person may read, and a print rendered from the e-mail queue or a background task lists none (each section then says *None yet.*, and the sheet still prints). Never read them with the framework's readers, which skip the viewer's rights: the kit's checker warns, and refuses where `ivn_rows` serves the type.
+`ivn_rows` reads with the rights of the person printing ([the readers](../contracts/pages/print_template_readers.md)): a section lists only the documents that person may read, and a print rendered from the e-mail queue or a background task lists none. No rows can mean *none* or *not yours to see*, so a section with no rows is left out, heading and all: never print *None yet.* on their strength. Never read them with the framework's readers, which skip the viewer's rights: the kit's checker warns, and refuses where `ivn_rows` serves the type.
 
 ## Steps
 

@@ -114,7 +114,11 @@ class ManifestTest(unittest.TestCase):
         own = set(fields(PROJECT)) | {"name", "status"}
         self.assertFalse({m for m in re.findall(r"doc\.([a-z0-9_]+)", html)} - own - {"get_formatted"})
         self.assertFalse({m for m in re.findall(r"\bs\.([a-z0-9_]+)", html)} - set(fields(STAGE)) - {"get_formatted"})
-        self.assertEqual(len(re.findall(r"None yet\.", html)), len(HEADERS))   # an empty section still reads well
+
+    def test_a_section_the_reader_sees_nothing_in_is_left_out(self):
+        # The reader gets no rows both when there are none and when they may not read them, so the sheet never says there are none.
+        self.assertNotIn("None yet", PF["html"])
+        self.assertEqual(len(re.findall(r"limit=200\) %\}\n\{% if rows %\}<h3 [^>]*>\{\{ _\(\"[^\"]+\"\) \}\}</h3>\n<table", PF["html"])), len(HEADERS))
 
     def test_the_builder_lists_its_projects(self):
         got = {(ln["doctype"], ln["link_doctype"], ln["link_fieldname"]) for ln in MANIFEST["links"]}

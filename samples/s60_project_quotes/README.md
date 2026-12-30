@@ -42,6 +42,10 @@ ivn try
 
 ## Versions
 
+### 0.1.4
+
+- **The sheet no longer says *None yet.* of documents the reader may not see.** A salesperson with *Sales User* alone may not read invoices, nor till sales on a site made new on release 26.12.0, and `ivn_rows` answers no rows either way. A deposit paid at the till then read *At the till: None yet.* A section with nothing to show is now left out.
+
 ### 0.1.3
 
 - A search in Desk for the card's title, *Project quotes and deliveries by stage* or any start of it, now finds the projects: the manifest adds a Report Builder report, *PP PQT Projects*, worded with the title in `translations`. It lists every project; who sees a project still depends on the read right on the record.
