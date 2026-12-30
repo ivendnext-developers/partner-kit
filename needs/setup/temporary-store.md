@@ -11,16 +11,15 @@ recipe: none
 sample: none
 request: -
 related: selling-from-a-van
-verified: read 2026-12-27 · release 26.12.0's code (POS 3.0.0.791); not run on a site
+verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): a store with stock could not be disabled, nor a profile with a day open; emptied, the store and its profile were disabled, and stock sent to it was then refused. Not run: a sale at the new store's till
 ---
 ## What you build
 Nothing to build: a store is a warehouse marked *Is Retail Store*, with its price list and walk-in customer, a POS Profile, a till and its cashiers. A new profile copies its payment methods and layout from the company's newest one. To close the store: send any sales rung with no connection, close every day, move the stock out, disable the profile, then disable the warehouse.
 
 ## Limits
-- A store with stock on hand cannot be disabled, nor a POS Profile with a day still open: disable the profile first. History does not stop either, and the store's past sales stay in the reports.
+- A store with stock on hand cannot be disabled, nor a POS Profile with a day still open. Disable the profile first: nothing stops you disabling the store while its profile is still active. Past sales do not stop you, and they stay in the reports.
 - A disabled store takes no stock movement: a sale sent late, or a return into it, is refused. Take its returns at another store (not run).
 - A new store and its till count toward the site's licence.
-- Read in the code of release 26.12.0, not run.
 
 ## Tell the customer
 You open a pop-up store with its own till and stock in the back office, and close it after the season; its sales stay in your reports.

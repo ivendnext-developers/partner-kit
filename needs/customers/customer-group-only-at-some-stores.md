@@ -11,7 +11,7 @@ recipe: recipes/customers_by_store.md
 sample: samples/s47_customers_by_store
 request: -
 related: question-on-existing-customer, account-customers-and-credit-limits
-verified: the kit sample S47 on the programme's test bench 2026-10-23 (allow, refuse, a group's parent's rule, the payment held until the answer); read 2026-12-14 · its README and the help site's *What iVendNext offers a hardware chain*
+verified: the kit sample S47 on the programme's test bench 2026-10-23 (allow, refuse, a group's parent's rule, the payment held until the answer); read 2026-12-14 · its README and the help site's *What iVendNext offers a hardware chain*; read 2026-12-30: the README and the capture contract
 ---
 ## What you build
 Our app *Customers by store* (the sample S47): one rule per customer group, naming the stores or POS Profiles where that group may buy, and the words the cashier reads. When the cashier puts a customer on a sale at another store, the till takes the customer off the sale with that reason. The retailer keeps the rules in iVendNext Desk.

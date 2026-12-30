@@ -24,7 +24,7 @@ Your page as a key on the till (a sheet over the sale), beside the age check S37
 - iVendNext keeps the age band your page answers, never a date of birth or licence number. What your service or the vendor keeps is yours to settle with the customer.
 - The cashier can still type the age in *Sale details*; S37 cannot tell it from the vendor's answer.
 - If the page or the vendor is down, nothing is added: the cashier types the age and Pay accepts it. Offline the key is dimmed, and S37's own down answer applies.
-- Counter and tablet only: the phone places no app keys. The key is placed in POS Studio, Apps.
+- Counter and tablet only: the phone places no app keys. The key is placed in POS Studio, Apps; from release 27.1.0 an app's page has its key from the install.
 
 ## Tell the customer
 The cashier opens the reader's page on the sale, and the vendor's result is recorded on the sale as the age band, never the licence itself. The till's own camera read stays as the way without the vendor.

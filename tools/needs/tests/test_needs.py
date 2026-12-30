@@ -322,6 +322,11 @@ class CommandTests(unittest.TestCase):
         self.assertIn("a to-do, not a failure", self.run_tool("stale", "--days", "0").stdout)
         self.assertEqual(self.run_tool("stale", "--days").returncode, 2)          # no number: usage, not a crash
 
+    def test_a_card_is_as_old_as_its_latest_check(self):
+        c = needs.load()[0]
+        c.meta["verified"] = "run on a sandbox 2026-10-16 · read 2026-12-30: the contract"
+        self.assertEqual(c.checked_on().isoformat(), "2026-12-30")
+
     def test_search_finds_a_two_letter_word_and_blueprint_prints_the_request_handle(self):
         self.assertIn("head-office-bi", self.run_tool("search", "BI").stdout)
         self.assertTrue(self.run_tool("blueprint", "invoice-layout-per-customer").stdout.rstrip().endswith("ask for P-PRINTBYPARTY |"))

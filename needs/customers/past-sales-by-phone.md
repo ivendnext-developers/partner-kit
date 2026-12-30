@@ -3,22 +3,27 @@ id: past-sales-by-phone
 title: A customer's past sales, found by their phone number
 area: customers
 topic: history-and-crm
-asks: Find what a customer bought before by typing their phone number
+asks: Find what a customer bought before by typing their phone or mobile number: their purchase history
 status: ready-with-limits
-door: partner-page
+answer: standard
+door: configure
 blocked-by: -
-recipe: recipes/customer_history_page.md
-sample: samples/s28_merge_and_history
+recipe: none
+sample: none
 request: -
-verified: read 2026-10-16 at POS 3a2335e0a (the till's search, `returns.py`) · not run
+related: customer-history-on-till, returnable-days-and-final-sale, old-receipts-from-head-office
+verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791), as a cashier: a customer found by the number typed four ways (with brackets, with the country code, its last four digits), the customer's card with the sale on it, the sale opened with its date, items, payment and who served, and *Find a sale* by a customer's name listing eleven sales
 ---
 ## What you build
-Two routes that exist today. At the till, the no-receipt return search takes a phone number in any written form and lists that customer's recent sales in the stores it reaches. For more than the till shows (who served, each discount), the customer-history page of sample S28, opened by a till key.
+Nothing to build. The cashier types the phone number in the till's customer search and opens the customer's card: it lists the last 10 sales, each with its first item, number, store and amount. A sale opened from it shows its date, its items, how it was paid and who served. For older sales the cashier types the customer's name in *Find a sale*.
 
 ## Limits
-- The till's search is the elevated no-receipt lookup: it needs the elevated right or a manager's approval, so it is not every cashier's screen.
-- The till's search looks back 30 days and lists up to 200 customers' matches (`LOOKUP_WINDOW_DAYS`, `LOOKUP_MATCH_CAP` in the product's `returns.py`); it is for a return, not a general search screen. Read in the code, not run.
-- S28's page needs a connection, and an item and a customer on the sale; see the card customer-history-on-till for its limits.
+- The card lists ten sales. *Find a sale* goes back over every date, by name and not by phone.
+- Sales from an older system are there only if they were loaded.
+- Only sales rung with the customer on them: a sale to the walk-in customer is on nobody's card.
+- It needs a connection.
+- To return goods with no receipt, the till has another search, by phone or the card's last digits. It looks back 30 days and needs its own right or a manager's approval.
+- The discount on each line, or a trend, is a page of your own (the card *customer-history-on-till*).
 
 ## Tell the customer
-A manager or a cashier with the right finds a customer's recent sales by phone at the till, and a key opens a page with the longer history.
+Any cashier types a customer's phone number at a connected till and sees that customer's last ten sales, each with its items, its payment and who served.
