@@ -305,7 +305,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
                 res["why"] = _fit("to_buy" if more > 0 else "next_free", item=item, more=f"{more.normalize():f}", **names)
                 res.update(reason="not_covered", message=res["why"])
         had["used"] += cqty
-        if left is not None and cqty < wanted and (not unpaid or over):
+        if left is not None and cqty < wanted and (not unpaid or over or not left):      # none left to give: no promise of another
             res["why"] = _fit("patient_limit", item=item, limit=f"{most.normalize():f}", days=f" in {days} days" if days > 0 else "", **names)
             res.update(qty_limit=str(left), reason="over_limit", message=res["why"])
         res["free_qty"] = free

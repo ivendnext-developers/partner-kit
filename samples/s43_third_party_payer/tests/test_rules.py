@@ -461,6 +461,13 @@ class Program(unittest.TestCase):
         self.assertEqual(said(bought=1), "The next A is free on Generic Plan: the customer pays this one.")
         self.assertEqual(said(bought=2, free=1), "1 more of A to buy on Generic Plan before one is free: the customer pays it.")
 
+    def test_the_till_promises_no_other_free_one_past_the_most_units(self):
+        kw = dict(patient_units=4, patient_days=365, held={"A": {"bought": 8, "free": 4, "used": 4}})
+        said = "Generic Plan covers 4 of A for one customer in 365 days: the customer pays the rest."
+        for qty in (1, 2, 3):
+            (l,) = self.answer(("A", qty, 1), **kw)
+            self.assertEqual((l["payer_share"], l["reason"], l["message"], l["why"]), ("0", "over_limit", said, said), qty)
+
     def test_a_large_quantity_is_counted_at_once(self):
         self.assertEqual(self.shares(("A", 3_000_001, 1), buy_units=2)[0][1], "1000000")
 

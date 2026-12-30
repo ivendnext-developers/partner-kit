@@ -505,6 +505,7 @@ CANARIES = [
     ("the most free units of a customer", CP, "over = max(free - left, ZERO) if left is not None else ZERO", "over = ZERO", PR + "test_where_the_customer_pays_what_they_buy_the_limit_counts_the_free_ones"),
     ("the code fits the door", CP, 'if o[0]["free_qty"]) < FREE_LINES', 'if o[0]["free_qty"]) < 999', PR + "test_the_answers_code_names_the_free_units_and_fits_the_door"),
     ("a maximum co-pay on a full one", CP, "unpaid = program and own >= 1 and cap <= 0", "unpaid = program and own >= 1", PR + "test_a_full_copay_with_a_maximum_is_not_the_customers_whole"),
+    ("no promise past the most units", CP, "(not unpaid or over or not left):", "(not unpaid or over):", PR + "test_the_till_promises_no_other_free_one_past_the_most_units"),
     ("an exact half cent", CP, "in_n, copay = _q(in_n, 12), _q(copay, 12)", "in_n, copay = in_n, copay", SH + "test_an_exact_half_cent_rounds_up_as_it_does_for_one_share"),
     ("the odd cent of a part return", CL, "give_back(units, 1, round(back / paid, 3))", "give_back(units, paid, back)", K + "SponsorReport.test_the_cent_of_a_part_return_never_tips_a_free_unit"),
     ("a pack bought with no payer counts", SV, "            elif date < since:\n                continue\n", "            else:\n                continue\n",
