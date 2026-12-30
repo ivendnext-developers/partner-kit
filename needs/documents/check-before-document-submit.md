@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/document_check.md, recipes/check_by_workflow.md
 sample: samples/s34_po_check
 request: -
-verified: run on a sandbox 2026-10-21 · POS 2.0.0.656 (install, the down answer, a standard fill field refused at save); the service's own answers proven on the laptop against the product's contract
+verified: run on a sandbox 2026-10-21 · POS 2.0.0.656 (install, the down answer, a standard fill field refused at save); the service's own answers proven on the laptop against the product's contract · read 2026-12-30: the document check contract
 ---
 ## What you build
 A document check on the record type: when it is submitted, from Desk, an import or the API, your service allows it, refuses it with your reason, asks the user, asks for approval by a role, or fills fields the retailer added. S34 checks purchase orders against an ERP.

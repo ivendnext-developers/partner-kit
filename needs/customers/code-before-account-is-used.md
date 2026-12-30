@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/customer_code_check.md
 sample: samples/s48_customer_code_check
 request: -
-verified: run on our test bench 2026-10-23 · a code texted through iVendNext's own SMS settings and Notification, the right code letting the customer on and the payment through, a wrong code refused, the customer with no mobile number taken off
+verified: run on our test bench 2026-10-23 · a code texted through iVendNext's own SMS settings and Notification, the right code letting the customer on and the payment through, a wrong code refused, the customer with no mobile number taken off · read 2026-12-30: the setting on the POS Profile in release 26.12.0, the sample's README and the capture contract
 ---
 ## What you build
 **A setting first.** To ask for a code before loyalty points are spent or a customer's mobile number is changed at the till, tick *Text a code to the customer* on the POS Profile; it needs SMS Settings filled in, and no app.

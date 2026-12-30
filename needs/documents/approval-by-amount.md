@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/approvals.md
 sample: samples/s11_approvals
 request: -
-verified: POS 2.1.0.679 · S11 installed on our test bench and walked: approve submits, reject holds, the condition decides who may act
+verified: run on a sandbox 2026-12-30 · release 26.12.0 (POS 3.0.0.791): an Authorization Rule on purchase orders above 1,000 let a buyer submit one of 500 and refused one of 2,000, naming the role that can approve it · S11 walked on our test bench, POS 2.1.0.679: approve submits, reject holds, the condition decides who may act
 popular: yes
 ---
 ## What you build
@@ -20,6 +20,7 @@ Often nothing. **If the amount and the approver are all the customer wants, it i
 
 ## Limits
 - A workflow cannot run on the till's own records, such as POS Invoice: a sale must never wait for an approval nobody at the counter gives.
+- An Authorization Rule covers quotations, sales and purchase orders, receipts, delivery notes and invoices. A stock transfer or a purchase request over an amount needs the workflow.
 
 ## Tell the customer
 Documents over the amount wait for the approver before they can be submitted.

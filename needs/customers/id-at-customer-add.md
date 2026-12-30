@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/field_rules.md
 sample: none
 request: -
-verified: run by the product 2026-10-25 (the customer-field lane's walk, counter, phone and tablet frames and offline: three shop Customer fields asked on the add sheet and the edit form, a create without the required ID refused, the values stored, an offline add booked with them when the sale drained, the day closed); not run by a kit sample
+verified: run by the product 2026-10-25 (the customer-field lane's walk, counter, phone and tablet frames and offline: three shop Customer fields asked on the add sheet and the edit form, a create without the required ID refused, the values stored, an offline add booked with them when the sale drained, the day closed); not run by a kit sample · read 2026-12-30: the field rules page, §7e
 related: require-new-customer-phone-or-email
 ---
 ## What you build
@@ -22,6 +22,7 @@ A field rule `show` on `customer_create`, set in POS Studio's Fields tab or decl
 - A field only some roles write is asked only of a cashier whose roles write it, online; offline the sheet never asks for it.
 - When the phone typed belongs to a stored customer, the till attaches that customer and says the other details typed were not saved on them: edit the customer to add them.
 - A Select left unanswered takes its first choice: give it an empty first choice.
+- iVendNext Loyalty's own date of birth cannot be asked for this way: the shop adds a date field of its own.
 
 ## Tell the customer
 The till asks each new customer for the ID number and date of birth you choose, and refuses to add one without a required ID.

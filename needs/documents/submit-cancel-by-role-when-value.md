@@ -10,7 +10,7 @@ blocked-by: -
 recipe: recipes/save_rules.md
 sample: none
 request: -
-verified: run on a sandbox 2026-10-21 · POS 2.0.0.656 (a purchase request's submit refused without the role, submitted with it)
+verified: run on a sandbox 2026-10-21 · POS 2.0.0.656 (a purchase request's submit refused without the role, submitted with it) · read 2026-12-30: the save rules page
 ---
 ## What you build
 A save rule of kind *role for action*: the submit, or the cancel, of a record type is taken only by a person holding one of the roles you name, when the record's fields hold the values you name. It holds from Desk, an import and the API. The recipe's manifest installs one.
