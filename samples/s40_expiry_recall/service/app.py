@@ -66,6 +66,8 @@ import recall  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
+import words  # noqa: E402
+from words import say  # noqa: E402
 
 ROUTES = {"/press/block": "block", "/press/quarantine": "quarantine", "/press/worklist": "worklist",
           "/press/dispose": "dispose", "/check/receipt": "receipt",
@@ -80,9 +82,10 @@ CHUNK_BYTES = 2400            # a long "in" list is cut by its bytes in the addr
 #                               over 4,094 bytes
 READERS = 4                   # a long list's reads at once, so a wide recall's press stays inside its 10 seconds
 POST_S = 7                    # a transfer submitted as it is made, inside the press's 10 seconds
-NOT_SET_UP = (f"{APP_NAME} is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
+NOT_SET_UP = ("Expiry and recall is not set up yet: no key from this shop has reached it. Ask your manager to check that the "
               "app's user has its key and, if the site could not reach the app, or a key was lost or changed, to press Connect again on the app.")
-REFUSED = f"{APP_NAME} may not read or change what it needs. Ask your manager to check the app's user and its role."
+REFUSED = "Expiry and recall may not read or change what it needs. Ask your manager to check the app's user and its role."
+NO_LOTS = "Add the lots the regulator names (1 to 100) to the notice, save it, then press again."
 CONNECT_AGAIN = " Then press Connect again on the app."
 
 
@@ -183,7 +186,7 @@ def tenant_of(url: str, key: str) -> Tenant:
 
 
 def _warning(body: str) -> dict:
-    return recall.message(APP_NAME, body, "warning", refresh=False)
+    return recall.message(say(APP_NAME), body, "warning", refresh=False)
 
 
 def _chunks(names, size: int = CHUNK_BYTES) -> list[list]:
@@ -292,7 +295,7 @@ class Service:
                     else:
                         raise
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
-            rows.append({"batch": lot, "item": (b or {}).get("item") or "", "outcome": recall.OUTCOME_WORDS[outcome]})
+            rows.append({"batch": lot, "item": (b or {}).get("item") or "", "outcome": say(recall.OUTCOME_WORDS[outcome])})
         start, done, depth0 = recall.clocks(fields.get("recall_class"), fields.get("received_on"), settings)
         notice = self.notice(door, notice_name)
         clock = recall.follow_clock(notice, (start, done, depth0 or "Consumer"),
@@ -406,7 +409,7 @@ class Service:
         settings = self.settings(door) or {}
         q_stores = recall.quarantines(settings)
         if not q_stores:
-            return _warning("List your quarantine stores in Expiry and recall settings, then press again.")
+            return _warning(say("List your quarantine stores in Expiry and recall settings, then press again."))
         lots = recall.lots_of(fields)
         move = recall.movable(self.ledger(door, lots), lots, q_stores)
         stores = sorted({s for s, _ in move})
@@ -421,8 +424,8 @@ class Service:
             dest = recall.quarantine_for(store, chosen.get(store), houses, q_stores)
             if dest is None:
                 named = chosen.get(store)
-                left.append((store, f"list {named} as a quarantine store in the settings" if named else
-                             "name a quarantine store on Recall store progress"))
+                left.append((store, say("list {store} as a quarantine store in the settings", store=named) if named else
+                             say("name a quarantine store on Recall store progress")))
                 continue
             plan[store] = dest
         lifted, moved, unblocked, err = [], [], [], None
@@ -439,13 +442,13 @@ class Service:
                     se = door.create("Stock Entry", {
                         "stock_entry_type": "Material Transfer", "purpose": "Material Transfer",
                         "company": company or None, "items": rows,
-                        "remarks": recall.fit(f"Recall {fields.get('notice_ref') or notice_name}: moved to quarantine "
-                                              "by Expiry and recall.", 140),
+                        "remarks": recall.fit(say("Recall {notice}: moved to quarantine by Expiry and recall.",
+                                                  notice=fields.get("notice_ref") or notice_name), 140),
                         "docstatus": 1}, timeout=POST_S)
                 except TenantError as e:
                     if e.code in (401, 403):
                         raise
-                    left += [(s, "the transfer was refused or not answered; press Move to quarantine again")
+                    left += [(s, say("the transfer was refused or not answered; press Move to quarantine again"))
                              for s in mine]
                     continue
                 for s in mine:
@@ -488,13 +491,13 @@ class Service:
         settings = self.settings(door) or {}
         q_stores = recall.quarantines(settings)
         if not q_stores:
-            return _warning("List your quarantine stores in Expiry and recall settings, then press again.")
+            return _warning(say("List your quarantine stores in Expiry and recall settings, then press again."))
         lots = recall.lots_of(fields)
         ledger = self.ledger(door, lots)
         stock = recall.stock_by_store(ledger, lots)
         held = {k: q for k, q in stock.items() if k[0] in q_stores}
         if stock and not held:
-            return _warning("None of these lots is in a quarantine store yet: press Move to quarantine first.")
+            return _warning(say("None of these lots is in a quarantine store yet: press Move to quarantine first."))
         dt, key = recall.t("Disposal Record"), recall.f("disposal_record")
         have = door.rows(dt, ["name", "store"], [["notice", "=", notice_name]])
         entries = _in(door, "Stock Entry", ["name", key], [r["name"] for r in have], [["docstatus", "=", 1]], [key])
@@ -529,7 +532,7 @@ class Service:
         key = recall.f("disposal_record")
         done = door.rows("Stock Entry", ["name"], [[key, "=", name], ["docstatus", "=", 1]])
         if done:
-            return recall.message("Make stock entry", f"Already taken off the stock by {done[0]['name']}.", "info")
+            return recall.message(say("Make stock entry"), say("Already taken off the stock by {entry}.", entry=done[0]["name"]), "info")
         rec = door.doc(recall.t("Disposal Record"), name)
         items = self.items(door, {x.get("item") for x in rec.get("lines") or [] if isinstance(x, dict)}, "stock_uom", "has_batch_no")
         lines, problems = recall.issue_lines(rec, {c for c, r in items.items() if r.get("has_batch_no")})
@@ -538,7 +541,7 @@ class Service:
         if lots and not problems:           # what each lot holds in the store: never more taken than it holds
             problems = recall.over_held(lines, store, recall.stock_by_store(self.ledger(door, lots), lots))
         if problems:
-            return _warning(f"{name} cannot be issued: {'; '.join(problems)}. {recall.WAY_OUT}")
+            return _warning(say("{record} cannot be issued: {why}.", record=name, why="; ".join(problems)) + " " + say(recall.WAY_OUT))
         got = self.batches(door, lots, ["item", "disabled", "modified"]) if lots else {}
         uom = {c: r.get("stock_uom") for c, r in items.items()}
         house = door.rows("Warehouse", ["name", "company"], [["name", "=", store]])
@@ -551,7 +554,7 @@ class Service:
             entry = door.create("Stock Entry", {
                 "stock_entry_type": "Material Issue", "purpose": "Material Issue",
                 "company": (house[0] if house else {}).get("company") or None, key: name, "items": rows,
-                "remarks": recall.fit(f"Disposal {name}: issued by Expiry and recall.", 140), "docstatus": 1},
+                "remarks": recall.fit(say("Disposal {record}: issued by Expiry and recall.", record=name), 140), "docstatus": 1},
                 timeout=POST_S)
         except TenantError as e:                # said after the lots are blocked again, below
             err = e
@@ -599,9 +602,9 @@ class Service:
             "near": rows, "no_expiry": missing, "window_days": window,
             "refreshed_on": recall.stamp(recall.now_at(settings.get("hours_from_utc"), self.now)),
             "modified": doc.get("modified")})
-        where = f" in {store}" if store else ""
+        where = say(" in {store}", store=store) if store else ""
         # one line over the refreshed rows (KITAPPSOWED3, the walk of 14 Dec: Refresh said nothing)
-        return recall.message(APP_NAME, recall.refreshed_words(rows, where), "success", refresh=True)
+        return recall.message(say(APP_NAME), recall.refreshed_words(rows, where), "success", refresh=True)
 
     def home_list(self, door) -> tuple:
         """(the shop's default selling price list, its currency), from Selling Settings; (None, None) when it names none
@@ -820,13 +823,13 @@ class Service:
             return testcall.answer(sub, lambda: self.readable(door, sub), KeyRefused)
         try:
             body = json.loads(raw)
+            words.listen(body)
             if sub in ("block", "quarantine"):
                 name, fields, _ = recall.press_of(body, recall.t("Recall Notice"))
                 try:
                     recall.lots_of(fields)
                 except ValueError:
-                    return 200, _warning("Add the lots the regulator names (1 to 100) to the notice, save it, then press "
-                                         "again.")
+                    return 200, _warning(say(NO_LOTS))
             elif sub == "worklist":
                 name, fields, _ = recall.press_of(body, recall.t("Expiry Worklist"))
             elif sub == "dispose":              # two buttons, one service: the record type says which
@@ -837,8 +840,7 @@ class Service:
                     try:
                         recall.lots_of(fields)
                     except ValueError:
-                        return 200, _warning("Add the lots the regulator names (1 to 100) to the notice, save it, then "
-                                             "press again.")
+                        return 200, _warning(say(NO_LOTS))
             else:
                 ctx = recall.check_of(body, {"receipt": "Purchase Receipt", "disposal": "Stock Entry",
                                              "count": "Stock Reconciliation"}[sub])
@@ -846,7 +848,7 @@ class Service:
             return 400, {"error": str(e)}
         if door is None:
             if sub in PRESSES:
-                return 200, _warning(NOT_SET_UP)
+                return 200, _warning(say(NOT_SET_UP))
             return 403, {"error": testcall.NOT_CONNECTED}       # the check's declared down answer applies
         try:
             if sub == "block":
@@ -869,9 +871,9 @@ class Service:
             return 200, self.check_disposal(door, ctx)
         except TenantError as e:
             if sub in PRESSES and e.code in (401, 403):
-                return 200, _warning(REFUSED + (CONNECT_AGAIN if self.app else ""))
+                return 200, _warning(say(REFUSED) + (say(CONNECT_AGAIN) if self.app else ""))
             if sub in PRESSES and e.kind == STALE:
-                return 200, _warning("The record was changed while the app worked. Reload it and press again.")
+                return 200, _warning(say("The record was changed while the app worked. Reload it and press again."))
             if e.code in (401, 403):            # nothing was judged: any answer but a 2xx is "down" to the site, and its own setting decides
                 return 403, {"error": testcall.NOT_CONNECTED}
             # Desk says "did not answer in time. Check the record before you try again": true, a repeat is safe;

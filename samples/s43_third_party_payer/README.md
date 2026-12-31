@@ -125,6 +125,14 @@ ivn try
 
 ## Versions
 
+### 0.10.0
+
+- **The app speaks Arabic.** Its records, help texts and buttons carry Arabic in the manifest (`translations`). A Desk button answers in the language of whoever pressed it. The till's ask names no language (`payer/1`), so the cashier's sentences are in the site's own language, *Language* in System Settings, read once an hour. An insurer's own sentence stays in the insurer's language.
+- **One new right, so the update asks for consent:** *Read* on System Settings, for that one field. A site that has not updated is answered in English, as before.
+- The choices in *Status*, *Kind* and *Shows* are stored as before and shown in the reader's language. A payer's claims file is the same in every language.
+- The sentences and their Arabic are in `words.py`. To add a language, add its map there and its entry in the manifest; `tests/test_words.py` fails while a sentence is missing.
+- In a copy, take `words.py` (new; name it in app.json's `package`), `copay.py`, `claims.py`, `service/`, `tests/`, `Dockerfile`, and the manifest's `translations` and new right. Move the service first.
+
 ### 0.9.0
 
 - **An insurer can be asked at the till** whether it approves the sale (*Ask the insurer at the till*, above). A plan that names no link works as before, and reads one field more.

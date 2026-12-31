@@ -41,7 +41,7 @@ class ManifestTest(unittest.TestCase):
         for s in subs.values():
             self.assertEqual(app.ROUTES[s["endpoint_url"].split("8142", 1)[1]][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
-        self.assertEqual(MANIFEST["version"], "0.9.0")
+        self.assertEqual(MANIFEST["version"], "0.10.0")
         self.assertEqual(next(t["words"] for t in MANIFEST["translations"] if t["language"] == "en")[P], MANIFEST["title"])   # the menu's heading
 
     def test_the_payer_service_carries_only_settings_the_door_takes_and_never_a_clearing_mode(self):
@@ -64,7 +64,7 @@ class ManifestTest(unittest.TestCase):
         opens a customer's record."""
         rights = {(r["doctype"], r["role"]): r["rights"] for r in MANIFEST["role_rights"]}
         self.assertEqual(rights, {**{(dt, f"{P} Integration"): ["read"] for dt in
-                                     ("Retail Payer Record", "Item", "Item Price", "Price List", "Customer")},
+                                     ("Retail Payer Record", "Item", "Item Price", "Price List", "Customer", "System Settings")},
                                   ("Customer", f"{P} Claims Clerk"): ["select"],
                                   (f"{P} Member", f"{P} Member Import"): ["read", "write", "create", "import"],
                                   ("Customer", f"{P} Member Import"): ["select"]})

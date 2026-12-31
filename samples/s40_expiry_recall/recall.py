@@ -26,6 +26,8 @@ import hashlib
 import hmac
 import time
 
+from words import say
+
 PREFIX, P = "PP RCL", "pp_rcl"
 SKEW_S = 300               # a request stamped further than this from our clock is refused (a replay window)
 MOST_LOTS = 100            # lots on one notice that one press handles
@@ -412,9 +414,9 @@ def price_words(row: dict | None) -> str:
     if not row:
         return ""
     rate = row["price_list_rate"]
-    money = f"{row.get('currency') or ''} {rate:,.{2 if round(rate, 2) == rate else 3}f}".strip() + (f" per {row['per']}" if row.get("per") else "")
+    money = f"{row.get('currency') or ''} {rate:,.{2 if round(rate, 2) == rate else 3}f}".strip() + (say(" per {unit}", unit=row["per"]) if row.get("per") else "")
     upto = date_of(row.get("valid_upto"))
-    return fit(money + (f" until {upto.day} {MONTHS[upto.month - 1]}" if upto else ""), 140)   # no year: fits the grid
+    return fit(money + (say(" until {date}", date=day_of(upto)) if upto else ""), 140)   # no year: fits the grid
 
 
 def action_for(kept, priced: bool) -> str:
@@ -427,14 +429,19 @@ def action_for(kept, priced: bool) -> str:
     return kept or "To check"
 
 
+def day_of(d: datetime.date) -> str:
+    """*23 Dec*."""
+    return f"{d.day} {say(MONTHS[d.month - 1])}"
+
+
 def when_words(left: int, exp: datetime.date | None = None) -> str:
     """The worklist's *When*, with the day it expires (KITAPPSOWED3, the walk of 14 Dec: today's and past lots looked like
     any other row; the pharmacy walk PH-AF2B asked for the date on the row)."""
-    on = f"{exp.day} {MONTHS[exp.month - 1]}" if exp else ""
+    on = day_of(exp) if exp else ""
     if left < 0:
-        return f"Past its date ({on})" if on else "Past its date"
-    words = {0: "Today", 1: "Tomorrow"}.get(left, f"In {left} days")
-    return f"{words}, {on}" if on else words      # always the day: a worklist read yesterday still reads true
+        return say("Past its date ({date})", date=on) if on else say("Past its date")
+    words = say("Today") if left == 0 else say("Tomorrow") if left == 1 else say("In {n} days", n=left)
+    return say("{when}, {date}", when=words, date=on) if on else words      # always the day: a worklist read yesterday still reads true
 
 
 def refreshed_words(rows: list[dict], where: str) -> str:
@@ -442,9 +449,9 @@ def refreshed_words(rows: list[dict], where: str) -> str:
     past = sum(1 for x in rows if x.get("days_left", 0) < 0)
     due = sum(1 for x in rows if x.get("days_left") == 0)
     n = len(rows)
-    words = f"Refreshed: {n} {'lot' if n == 1 else 'lots'} near expiry{where}"
-    extra = ([f"{past} past {'its' if past == 1 else 'their'} date"] if past else []) + ([f"{due} due today"] if due else [])
-    return fit(words + (", " + ", ".join(extra) if extra else "") + ".", 280)
+    words = say("Refreshed: 1 lot near expiry{where}" if n == 1 else "Refreshed: {n} lots near expiry{where}", n=n, where=where)
+    extra = ([say("1 past its date" if past == 1 else "{n} past their date", n=past)] if past else []) + ([say("{n} due today", n=due)] if due else [])
+    return fit(say(", ").join([words, *extra]) + ".", 280)
 
 
 def worklist(stock: list[dict], batches: dict, items: dict, store: str | None, window: int, today: datetime.date,
@@ -522,7 +529,7 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
     since = max(today, posting) if posting else today
     note = []                                              # last, so the check's title and the reason shown agree
     if settings.get("supplier_note_required") and not str(fields.get("supplier_delivery_note") or "").strip():
-        note.append("Type the supplier's invoice number in Supplier Delivery Note.")
+        note.append(say("Type the supplier's invoice number in Supplier Delivery Note."))
     if fields.get("is_return"):
         return note
     floor = whole(settings.get("min_shelf_days")) or 0
@@ -534,27 +541,27 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
         code = line.get("item_code")
         item = items.get(code)
         if not isinstance(item, dict):
-            out.append(f"Row {i}: the app could not read item {code}.")
+            out.append(say("Row {i}: the app could not read item {code}.", i=i, code=code))
             continue
         if not item.get("has_expiry_date"):
             continue
         lots = lots_on(line, bundle_lots)
         if not lots:
-            out.append(f"Row {i}: name the lot of {code} in Batch No.")
+            out.append(say("Row {i}: name the lot of {code} in Batch No.", i=i, code=code))
             continue
         pack = date_of(line.get(f("pack_expiry")))
         for lot in lots:
             b = batches.get(lot)
             exp = date_of((b or {}).get("expiry_date"))
             if exp is None:
-                out.append(f"Row {i}: lot {lot} has no expiry date. Enter the date printed on the pack on the lot.")
+                out.append(say("Row {i}: lot {lot} has no expiry date. Enter the date printed on the pack on the lot.", i=i, lot=lot))
                 continue
             if pack is not None and pack != exp:
-                out.append(f"Row {i}: lot {lot} expires {exp}, the pack says {pack}. Correct the lot.")
+                out.append(say("Row {i}: lot {lot} expires {exp}, the pack says {pack}. Correct the lot.", i=i, lot=lot, exp=exp, pack=pack))
                 continue
             left = (exp - since).days
             if left <= 0:
-                out.append(f"Row {i}: lot {lot} expired on {exp}.")
+                out.append(say("Row {i}: lot {lot} expired on {exp}.", i=i, lot=lot, exp=exp))
                 continue
             if item.get(f("shelf_life_exempt")):
                 continue
@@ -564,10 +571,12 @@ def judge_receipt(fields: dict, items: dict, batches: dict, bundle_lots: dict, s
             lou = whole(line.get(f("lou_days"))) or 0
             if lou > 0:
                 if left < lou:
-                    out.append(f"Row {i}: lot {lot} has {left} day{'' if abs(left) == 1 else 's'} left; the Letter of Undertaking accepts {lou}.")
+                    out.append(say("Row {i}: lot {lot} has 1 day left; the Letter of Undertaking accepts {lou}." if left == 1 else
+                                   "Row {i}: lot {lot} has {left} days left; the Letter of Undertaking accepts {lou}.", i=i, lot=lot, left=left, lou=lou))
                 continue
-            out.append(f"Row {i}: lot {lot} has {left} day{'' if abs(left) == 1 else 's'} left, under {least}: fill Letter of Undertaking (days), "
-                       f"or reject.")
+            out.append(say("Row {i}: lot {lot} has 1 day left, under {least}: fill Letter of Undertaking (days), or reject." if left == 1 else
+                           "Row {i}: lot {lot} has {left} days left, under {least}: fill Letter of Undertaking (days), or reject.",
+                           i=i, lot=lot, left=left, least=least))
     return out + note
 
 
@@ -582,12 +591,12 @@ def every_reason(problems: list[str], most: int = TEXT_MAX) -> str:
     shown = [problems[0]]
     for p in problems[1:]:
         rest = len(problems) - len(shown) - 1
-        tail = f" (+{rest} more)" if rest else ""
+        tail = say(" (+{n} more)", n=rest) if rest else ""
         if len(" ".join(shown + [p])) + len(tail) > most:
             break
         shown.append(p)
     rest = len(problems) - len(shown)
-    tail = f" (+{rest} more)" if rest else ""
+    tail = say(" (+{n} more)", n=rest) if rest else ""
     return fit(" ".join(shown), most - len(tail)) + tail
 
 
@@ -653,8 +662,8 @@ def witnessed(item_doc: dict, settings: dict, on: datetime.date | None) -> str:
     if listed(item_doc):
         return OWN
     if item_doc.get(TEMPLATE) and listed(item_doc[TEMPLATE]):
-        return " (Its template has the schedule.)"
-    return f" (Its group {item_doc[GROUP]} has the schedule.)" if item_doc.get(GROUP) else ""
+        return say(" (Its template has the schedule.)")
+    return say(" (Its group {group} has the schedule.)", group=item_doc[GROUP]) if item_doc.get(GROUP) else ""
 
 
 VISIT = "Visit recorded"
@@ -744,35 +753,36 @@ def judge_disposal(fields: dict, item_docs: dict, batches: dict, bundle_lots: di
             if not why:
                 continue
         except NoScheduleField as e:
-            out.append(f"Row {i}: the app cannot read {code}'s schedules (no field {e}). Install the schedules or "
-                       f"change the witness rule.")
+            out.append(say("Row {i}: the app cannot read {code}'s schedules (no field {field}). Install the schedules or "
+                           "change the witness rule.", i=i, code=code, field=e))
             continue
         if not q_stores:
-            out.append("Expiry and recall names no quarantine store: list them in its settings.")
+            out.append(say("Expiry and recall names no quarantine store: list them in its settings."))
             break
         if not rec_name:
-            out.append(f"Row {i}: {code} is disposed of only with the regulator's visit. Name its Disposal Record.{why}".rstrip())
+            out.append((say("Row {i}: {code} is disposed of only with the regulator's visit. Name its Disposal Record.", i=i, code=code) + why).rstrip())
             continue
         if not visit_recorded(record):
             own = stage(record) not in ("", VISIT)         # a step the customer added: its people take the next one
-            out.append(f"Row {i}: Disposal Record {rec_name} " + (f"is at {stage(record)}: stock leaves only at {VISIT}." if own else
-                                                                  "has no regulator's visit recorded yet."))
+            out.append(say("Row {i}: Disposal Record {record} is at {stage}: stock leaves only at Visit recorded.", i=i, record=rec_name, stage=say(stage(record)))
+                       if own else say("Row {i}: Disposal Record {record} has no regulator's visit recorded yet.", i=i, record=rec_name))
             continue
         if not locked:
-            out.append(f"Disposal records are not locked: switch on the save rule {LOCK_RULE[0].upper()}{LOCK_RULE[1:]}.")
+            out.append(say("Disposal records are not locked: switch on the save rule Disposal locked once the visit is recorded."))
             continue
         if record.get("store") and record["store"] != line.get("s_warehouse"):
-            out.append(f"Row {i}: Disposal Record {rec_name} is for {record['store']}, not {line.get('s_warehouse')}.")
+            out.append(say("Row {i}: Disposal Record {record} is for {store}, not {other}.", i=i, record=rec_name, store=record["store"],
+                           other=line.get("s_warehouse")))
             continue
         visit = date_of(record.get("visit_date"))
         if visit is not None and visit > posting:
-            out.append(f"Row {i}: the regulator's visit on {visit} is after this disposal's date.")
+            out.append(say("Row {i}: the regulator's visit on {visit} is after this disposal's date.", i=i, visit=visit))
             continue
         need = lots or {"": stock_qty_of(line)}
         for lot, q in need.items():
             if covered.get((code, lot), 0.0) + 1e-9 < q:
-                out.append(f"Row {i}: Disposal Record {rec_name} does not cover {code} lot {lot or '(none)'} x {q:g}"
-                           " (what earlier issues drew on it counted).")
+                out.append(say("Row {i}: Disposal Record {record} does not cover {code} lot {lot} x {qty} (what earlier issues drew on it counted).",
+                               i=i, record=rec_name, code=code, lot=lot or say("(none)"), qty=units(q)))
                 break
             covered[(code, lot)] = covered.get((code, lot), 0.0) - q     # two lines of one lot draw on one record line
     return out
@@ -810,10 +820,10 @@ def judge_count(fields: dict, item_docs: dict, batches: dict, bundle_lots: dict,
             if not why:
                 continue
         except NoScheduleField as e:
-            out.append(f"Row {i}: the app cannot read {code}'s schedules (no field {e}). Install the schedules or "
-                       f"change the witness rule.")
+            out.append(say("Row {i}: the app cannot read {code}'s schedules (no field {field}). Install the schedules or "
+                           "change the witness rule.", i=i, code=code, field=e))
             continue
-        out.append(f"Row {i}: a count may not dispose of {code}: issue it naming its Disposal Record.{why}".rstrip())
+        out.append((say("Row {i}: a count may not dispose of {code}: issue it naming its Disposal Record.", i=i, code=code) + why).rstrip())
     return out
 
 
@@ -842,8 +852,11 @@ def _lots_words(lines_: list) -> str:
     """*29 of lot X* · *41 of 2 lots* · *5 on 2 lines* (a line with no lot: an item not tracked by lot)."""
     n, lots = units(sum(x["qty"] for x in lines_)), sorted({x["batch"] for x in lines_ if x.get("batch")})
     if lots and all(x.get("batch") for x in lines_):
-        return f"{n} of lot {lots[0]}" if len(lots) == 1 else f"{n} of {len(lots)} lots"
-    return f"{n} on {len(lines_)} line{'s' if len(lines_) != 1 else ''}"
+        return say("{n} of lot {lot}", n=n, lot=lots[0]) if len(lots) == 1 else say("{n} of {lots} lots", n=n, lots=len(lots))
+    return say("{n} on 1 line" if len(lines_) == 1 else "{n} on {lines} lines", n=n, lines=len(lines_))
+
+
+MORE = {"store": (" and 1 more store", " and {n} more stores"), "lot": (" and 1 more lot", " and {n} more lots")}
 
 
 def few(names: list, sep: str, most: int, what: str = "store") -> str:
@@ -852,17 +865,18 @@ def few(names: list, sep: str, most: int, what: str = "store") -> str:
     while most and k > 1 and len(sep.join(names[:k])) > most:
         k -= 1
     rest = len(names) - k
-    return sep.join(names[:k]) + (f" and {rest} more {what}{'s' if rest != 1 else ''}" if rest else "")
+    return sep.join(names[:k]) + (say(MORE[what][rest > 1], n=rest) if rest else "")
 
 
 def nothing_left(entries: list, back: dict) -> dict:
     """*No stock of these lots is left, so there is nothing to destroy. Taken off the stock by MAT-STE-00012.* ``back`` (store →
     quantity): packs a customer gave back on a till day still open, which reach the stock at its close."""
     if back:
-        return message("Prepare the disposal", f"Given back on a till day still open: {few([f'{s} {units(q)}' for s, q in sorted(back.items())], '; ', 90)}. "
-                       "After the day's close press Move to quarantine, then Prepare the disposal.", "warning", refresh=False)
-    return message("Prepare the disposal", "No stock of these lots is left, so there is nothing to destroy."
-                   + (f" Taken off the stock by {', '.join(sorted(set(entries)))}." if entries else ""), "info", refresh=False)
+        return message(say("Prepare the disposal"), say("Given back on a till day still open: {stores}. After the day's close press Move to quarantine, "
+                                                       "then Prepare the disposal.", stores=few([f"{s} {units(q)}" for s, q in sorted(back.items())], "; ", 90)),
+                       "warning", refresh=False)
+    return message(say("Prepare the disposal"), say("No stock of these lots is left, so there is nothing to destroy.")
+                   + (say(" Taken off the stock by {entries}.", entries=", ".join(sorted(set(entries)))) if entries else ""), "info", refresh=False)
 
 
 def prepare_answer(records: list, record_type: str) -> dict:
@@ -871,19 +885,19 @@ def prepare_answer(records: list, record_type: str) -> dict:
     ``stage``), in store order; the first is opened. A record prepared earlier whose count is not what the store now
     holds says both, and says when its visit is recorded."""
     first = records[0][0]
-    words = [f"{first} is open: its visit is recorded, so press Make stock entry." if records[0][6] == VISIT else
-             f"{first} is open, at {records[0][6]}: Make stock entry shows only at {VISIT}." if records[0][6] else
-             f"{first} is open: set each line's count to what was destroyed (the counts lock at Record the visit), "
-             "record the regulator's visit, then press Make stock entry."]
+    words = [say("{record} is open: its visit is recorded, so press Make stock entry.", record=first) if records[0][6] == VISIT else
+             say("{record} is open, at {stage}: Make stock entry shows only at Visit recorded.", record=first, stage=say(records[0][6])) if records[0][6] else
+             say("{record} is open: set each line's count to what was destroyed (the counts lock at Record the visit), "
+                 "record the regulator's visit, then press Make stock entry.", record=first)]
     made = [f"{n} ({s}: {_lots_words(ls)})" for n, s, ls, new, *_ in records if new]
-    kept = [f"{n} ({s}" + (f": lists {units(a)}, the store now holds {units(b)}" if abs(a - b) > 1e-9 else "")
-            + (f"; {'visit recorded' if seen == VISIT else f'at {seen}'}" if seen else "") + ")"
+    kept = [f"{n} ({s}" + (say(": lists {listed}, the store now holds {held}", listed=units(a), held=units(b)) if abs(a - b) > 1e-9 else "")
+            + ((say("; visit recorded") if seen == VISIT else say("; at {stage}", stage=say(seen))) if seen else "") + ")"
             for n, s, _, new, a, b, seen in records if not new]
     if made:
-        words.append("Prepared " + ", ".join(made) + ".")
+        words.append(say("Prepared {records}.", records=", ".join(made)))
     if kept:
-        words.append("Already prepared, its stock entry not yet made: " + ", ".join(kept) + ".")
-    out = message("Prepare the disposal", " ".join(words), "success", refresh=False)
+        words.append(say("Already prepared, its stock entry not yet made: {records}.", records=", ".join(kept)))
+    out = message(say("Prepare the disposal"), " ".join(words), "success", refresh=False)
     out["open_record"] = {"doctype": record_type, "name": first}
     return out
 
@@ -901,16 +915,16 @@ def issue_lines(record: dict, by_lot: set = frozenset()) -> tuple[list, list]:
             continue
         q = row.get("qty")
         if not row.get("item") or not isinstance(q, (int, float)) or isinstance(q, bool) or q < 0:
-            problems.append(f"line {i} has no item or no count")
+            problems.append(say("line {i} has no item or no count", i=i))
             continue
         if q == 0:
             continue
         if not row.get("batch") and row["item"] in by_lot:
-            problems.append(f"line {i} names no lot of {row['item']}")
+            problems.append(say("line {i} names no lot of {item}", i=i, item=row["item"]))
             continue
         out.append({"item": row["item"], "batch": row.get("batch") or "", "qty": q})
     if not out and not problems:
-        problems.append("no line has a count above 0")
+        problems.append(say("no line has a count above 0"))
     return out, problems
 
 
@@ -921,7 +935,7 @@ def over_held(lines_: list, store: str, held: dict) -> list:
     for x in lines_:
         if x["batch"]:
             want[x["batch"]] = want.get(x["batch"], 0.0) + x["qty"]
-    return [f"{store} holds {units(held.get((store, lot), 0.0))} of lot {lot}, not {units(q)}"
+    return [say("{store} holds {held} of lot {lot}, not {qty}", store=store, held=units(held.get((store, lot), 0.0)), lot=lot, qty=units(q))
             for lot, q in want.items() if q > held.get((store, lot), 0.0) + 1e-9]
 
 
@@ -931,17 +945,17 @@ def issue_answer(store: str, entry: str | None, lines_: list, unblocked: list, r
     first; a post not answered in time may still have booked, so a second press checks."""
     words = []
     if unblocked:
-        words.append(f"Lot {', '.join(unblocked)} is not blocked again: press Block these batches on its notice now.")
+        words.append(say("Lot {lots} is not blocked again: press Block these batches on its notice now.", lots=", ".join(unblocked)))
     if timed_out:
-        words.append("iVendNext did not answer in time, so it may not have been taken off the stock. Press Make stock "
-                     "entry again to check.")
+        words.append(say("iVendNext did not answer in time, so it may not have been taken off the stock. Press Make stock "
+                         "entry again to check."))
     elif refused or not entry:
-        words.append(f"iVendNext refused to take it off the stock. Check that {store} still holds each line's lot and "
-                     "count, then press again.")
+        words.append(say("iVendNext refused to take it off the stock. Check that {store} still holds each line's lot and "
+                         "count, then press again.", store=store))
     else:
-        words.append(f"Took {_lots_words(lines_)} off the stock of {store} ({entry}).")
+        words.append(say("Took {lots} off the stock of {store} ({entry}).", lots=_lots_words(lines_), store=store, entry=entry))
     level = "warning" if unblocked or refused or timed_out or not entry else "success"
-    return message("Make stock entry", " ".join(words), level)
+    return message(say("Make stock entry"), " ".join(words), level)
 
 
 # ── a press's answer (the Desk action's closed vocabulary) ────────────────────────────────────────────────────────
@@ -954,41 +968,44 @@ def message(title: str, body: str, level: str = "success", refresh: bool = True)
     return out
 
 
+TRACED = (("{sales} sales to {people} customers", "{sales} sales to 1 customer"), ("1 sale to {people} customers", "1 sale to 1 customer"))
+
+
 def block_answer(outcomes: dict, stores: int, people: int, depth: str, sales: int | None = None) -> dict:
     """*Blocked 3 lots. 1 already blocked. Stock found in 2 stores; 14 sales to 9 customers.*"""
     words = []
     for k in ("block", "already", "no_expiry", "not_found", "refused", "changed"):
         n = outcomes.get(k, 0)
         if n:
-            words.append(f"{n} {OUTCOME_WORDS[k]}" if k != "block" else f"Blocked {n} lot{'s' if n != 1 else ''}")
-    found = f"Stock found in {stores} store{'s' if stores != 1 else ''}" if stores else "No stock found"
+            words.append(say("{n} {outcome}", n=n, outcome=say(OUTCOME_WORDS[k])) if k != "block" else say("Blocked 1 lot" if n == 1 else "Blocked {n} lots", n=n))
+    found = say("Stock found in 1 store" if stores == 1 else "Stock found in {n} stores", n=stores) if stores else say("No stock found")
     sales = people if sales is None else sales
-    who = (f"{sales} sale{'s' if sales != 1 else ''} to {people} customer{'s' if people != 1 else ''}"
-           if depth == "Consumer" else f"customers not traced at {depth.lower()} depth")
+    who = (say(TRACED[sales == 1][people == 1], sales=sales, people=people) if depth == "Consumer" else
+           say("customers not traced at {depth} depth", depth=say(depth).lower()))
     level = "warning" if any(outcomes.get(k) for k in ("no_expiry", "not_found", "refused", "changed")) else "success"
-    return message("Recall", ". ".join(words) + f". {found}; {who}.", level)
+    return message(say("Recall"), ". ".join(words) + say(". {found}; {who}.", found=found, who=who), level)
 
 
 def units(q: float) -> str:
     return f"{q:g}"
 
 
-def moved_words(moved: list[tuple], most: int = 140) -> str:
+def moved_words(moved: list[tuple], most: int = 140) -> tuple[str, bool]:
     """*Moved 9 from Westlands - WP, 10 from Nyali - WP into Quarantine - WP*: each store, its count and where it went, in
-    at most ``most`` characters, with *and 2 more stores* past that. ``moved``: (store, quarantine store, quantity, …)."""
+    at most ``most`` characters, with *and 2 more stores* past that; and whether some are only counted. ``moved``: (store, quarantine store, quantity, …)."""
     items = [(dest, s, q) for s, dest, q, *_ in sorted(moved, key=lambda m: (m[1], m[0]))]
 
     def text(k):
         by = {}
         for dest, s, q in items[:k]:
-            by.setdefault(dest, []).append(f"{units(q)} from {s}")
+            by.setdefault(dest, []).append(say("{n} from {store}", n=units(q), store=s))
         rest = len(items) - k
-        return "Moved " + "; ".join(", ".join(v) + f" into {d}" for d, v in by.items()) + (
-            f", and {rest} more store{'s' if rest != 1 else ''}" if rest else "")
+        return say("Moved ") + "; ".join(", ".join(v) + say(" into {store}", store=d) for d, v in by.items()) + (
+            say(", and 1 more store" if rest == 1 else ", and {n} more stores", n=rest) if rest else "")
     k = len(items)
     while k > 1 and len(text(k)) > most:
         k -= 1
-    return text(k)
+    return text(k), k < len(items)
 
 
 def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str], open_day: dict | None = None,
@@ -1005,32 +1022,33 @@ def quarantine_answer(moved: list[tuple], left: list[tuple], unblocked: list[str
 
     def text(most):
         def packs(qs):
-            return f"{units(sum(qs.values()))} in {len(qs)} stores" if most and len(qs) > 1 else "; ".join(f"{s} {units(q)}" for s, q in sorted(qs.items()))
+            return say("{n} in {stores} stores", n=units(sum(qs.values())), stores=len(qs)) if most and len(qs) > 1 else "; ".join(f"{s} {units(q)}" for s, q in sorted(qs.items()))
         words = []
         if unblocked:
-            words.append(f"Lot {few(unblocked, ', ', most, 'lot')} is not blocked again: press Block these batches now.")
+            words.append(say("Lot {lots} is not blocked again: press Block these batches now.", lots=few(unblocked, ", ", most, "lot")))
         if left:
-            words.append("Not moved: " + "; ".join(f"{few(ss, ', ', most)}: {why}" for why, ss in why_not.items()) + ".")
+            words.append(say("Not moved: {stores}.", stores="; ".join(f"{few(ss, ', ', most)}: {why}" for why, ss in why_not.items())))
         if kept:
-            words.append("Reserved by a sale to be collected later, so carry them to quarantine by hand: "
-                         + few([f"{s} {units(q)}" for s, q in sorted(kept.items())], "; ", most) + ".")
-        for why, qs in (("Sold on a till day still open, so left in place", open_day), ("Given back on a till day still open", back)):
+            words.append(say("Reserved by a sale to be collected later, so carry them to quarantine by hand: {stores}.",
+                             stores=few([f"{s} {units(q)}" for s, q in sorted(kept.items())], "; ", most)))
+        for why, qs in ((say("Sold on a till day still open, so left in place"), open_day), (say("Given back on a till day still open"), back)):
             if qs:
                 words.append(f"{why}: {packs(qs)}.")
         if open_day or back:
-            words.append("Press again after the day's close.")
-        line = ""
+            words.append(say("Press again after the day's close."))
+        some = False
         if moved:
             entries, into = ", ".join(sorted({e for _, _, _, e in moved if e})), sorted({d for _, d, *_ in moved})
-            line = moved_words(moved) if not most or len(moved) < 2 else (
-                f"Moved {units(sum(q for _, _, q, _ in moved))} from {len(moved)} stores into {into[0] if len(into) == 1 else 'their quarantine stores'}")
+            line, some = moved_words(moved) if not most or len(moved) < 2 else (say(
+                "Moved {n} from {stores} stores into {store}", n=units(sum(q for _, _, q, _ in moved)), stores=len(moved),
+                store=into[0] if len(into) == 1 else say("their quarantine stores")), False)
             words.append(line + (f" ({entries})" if entries else "") + ".")
-        if most or " more store" in line:
-            words.append("Each store is on Recall store progress.")
-        return " ".join(words) or "No stock of these lots is left outside quarantine."
+        if most or some:
+            words.append(say("Each store is on Recall store progress."))
+        return " ".join(words) or say("No stock of these lots is left outside quarantine.")
     body = text(0)
     for most in (90, 50):
         if len(body) > BODY_MAX:
             body = text(most)
     level = "warning" if unblocked or left or kept else "success"
-    return message("Move to quarantine", body, level)
+    return message(say("Move to quarantine"), body, level)

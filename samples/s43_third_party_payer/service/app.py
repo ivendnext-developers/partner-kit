@@ -74,6 +74,8 @@ import insurers as I  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
+import words  # noqa: E402
+from words import say  # noqa: E402
 
 REFUSAL_MAX = 250       # the door's words in a press's answer, whose body the door takes up to 280 characters
 SKEW_S = 300
@@ -86,6 +88,7 @@ SAVE_BY = 9.0           # own save comes last, writes every line (2.2 s for 1,50
 AT_ONCE = 4             # claims matched or marked sent, and reads of many names, side by side
 FILE_MOST = 300         # claims in one file: what a press can read and write before the Desk stops waiting, on a store far away
 BILLED = ", already billed to the customer: check it"     # said first: only a person can put that right
+UNMATCHED = "Unmatched"
 SAID_MAX = 230          # *Match*'s answer, which the door cuts at 280 characters
 WRITTEN = ("status", "received", "rejection_reason", "returns", "resubmissions")    # what *Match* writes on a claim, in one save
 NAMES_BYTES = 2800      # names asked for in one list read, as they travel in the address, or fewer where the rest of
@@ -166,6 +169,7 @@ REMIT_LINES = ["idx", "name", "claim_ref", "paid", "rejected", "reason", "expect
 # what the month's count reads of a payer sale and of its payer record
 USED_SALES = ["name", "posting_date", "is_return", LINK]
 USED_RECORDS = ["name", "sale_doctype", "sale", *(DOOR[k] for k in ("payer", "claim_ref", "line_payer", "line_back", "journal")), "back_billed"]
+LANGUAGE_S = HOUR       # a site's own language is read again after so long
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
@@ -217,7 +221,7 @@ def parts(names, room=NAMES_BYTES) -> list[list[str]]:
 
 
 def _message(body: str, level: str = "info") -> dict:
-    return {"message": {"title": "Third-party payer", "body": body, "level": level}, "refresh": True}
+    return {"message": {"title": say("Third-party payer"), "body": body, "level": level}, "refresh": True}
 
 
 class ShopApi:
@@ -258,6 +262,10 @@ class ShopApi:
         if gone := asked.left_out(out["data"], fields):     # never "no stock unit": a line sold by the box would not be covered
             raise KeyRefused(f"the shop shows no {gone[0]} of {doctype}: the app's role may not read it")
         return out["data"]
+
+    def get_one(self, url, key, doctype, name) -> dict:
+        out = self._call(url, key, "GET", "/api/resource/" + _q(doctype) + "/" + _q(name)).get("data")
+        return out if isinstance(out, dict) else {}
 
     def insert(self, url, key, doctype, doc):
         return self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc)
@@ -310,7 +318,7 @@ def _refusal(err) -> str:
         text = None
     finally:
         err.close()
-    return str(text or "The payer door refused it.")[:REFUSAL_MAX]
+    return str(text or say("The payer door refused it."))[:REFUSAL_MAX]
 
 
 def picks(rows, line, stock_unit) -> tuple:
@@ -343,6 +351,7 @@ class Service:
         self.fp = self.prefix.lower().replace(" ", "_") + "_"
         self.app = oneshop.value(conf, oneshop.MANY)
         self.api, self.now, self.sides, self.local = api or ShopApi(), now, sides, threading.local()
+        self.languages = {}
         if self.app:
             self.store = store or shops.open_store(conf)
         else:
@@ -427,6 +436,20 @@ class Service:
     def remittance(self, shop, name):
         return self._fields(shop, self.dt("Remittance"), name, REMIT_FIELDS, "lines", REMIT_LINES)
 
+    def language(self, shop) -> str:
+        """The site's own language (its System Settings), for the till's ask, which names none (``payer/1``). Kept an hour a site.
+        English where the site has not taken the update, which gives this app the read; a read that fails otherwise changes nothing."""
+        at, lang = self.languages.get(shop["url"], (0, ""))
+        if self.now() - at > LANGUAGE_S:
+            try:
+                lang = self.api.get_one(shop["url"], shop["key"], "System Settings", "System Settings").get("language") or ""
+            except KeyRefused:
+                lang = ""
+            except ShopUnreadable:
+                return lang
+            self.languages[shop["url"]] = (self.now(), lang)
+        return lang
+
     def today(self) -> str:
         return datetime.date.fromtimestamp(self.now()).isoformat()
 
@@ -444,7 +467,7 @@ class Service:
             raise ValueError("no customer")
         if self.barred(shop, customer):
             return {"covers": [], "refused": {"code": "barred",
-                                              "message": C.WORDS["barred"].format(customer=customer, payer="a payer")}}
+                                              "message": say(C.WORDS["barred"], customer=customer, payer=say("a payer"))}}
         members = self._list(shop, self.dt("Member"), ["name", "plan", "payer", "member_number", "valid_from",
                                                          "valid_to", "active"], [["customer", "=", customer]])
         out = []
@@ -574,10 +597,10 @@ class Service:
         out, new = None, {"asked_at": now}
         if isinstance(said, I.Waiting):
             new |= {"status": WAITING, "request": said.request, "said": ""}
-            out = {"answer": "no_cover", "code": "waiting", "message": C.plain(C.WORDS["waiting"].format(payer=title))}
+            out = {"answer": "no_cover", "code": "waiting", "message": C.plain(say(C.WORDS["waiting"], payer=title))}
         elif isinstance(said, I.Refused):
             new |= {"status": REFUSED, "approval_number": "", "said": said.sentence}
-            out = {"answer": "no_cover", "code": "refused", "message": C.plain(C.WORDS["refused"].format(payer=title, sentence=said.sentence))}
+            out = {"answer": "no_cover", "code": "refused", "message": C.plain(say(C.WORDS["refused"], payer=title, sentence=said.sentence))}
         else:
             out = C.approved(answer, body, said.approval, said.lines, title)
             booked = {r["line_id"]: r["payer_share_minor"] for r in out.get("lines") or []}        # as the till books them: less its rounding
@@ -1002,12 +1025,12 @@ class Service:
 
         def some(names):                                # two at most: the Desk's window takes 280 characters
             names = [*dict.fromkeys(names)]
-            return ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+            return ", ".join(names[:2]) + (say(" and {n} more", n=len(names) - 2) if len(names) > 2 else "")
         return {"made": made, "reduced": reduced, "not_ours": skipped, "failed": len(failed), "more": more,
-                "text": (f"{made} claims made, {reduced} reduced by returns, {len(failed)} failed."
-                        + (" More sales are waiting: press again." if more else "")
-                        + (f" Will be tried again: {some(failed)}." if failed else "")
-                        + (f" Plan member gone, so no member number on the claim of {some(bare)}." if bare else ""))[:280]}
+                "text": (say("{made} claims made, {reduced} reduced by returns, {failed} failed.", made=made, reduced=reduced, failed=len(failed))
+                        + (say(" More sales are waiting: press again.") if more else "")
+                        + (say(" Will be tried again: {sales}.", sales=some(failed)) if failed else "")
+                        + (say(" Plan member gone, so no member number on the claim of {sales}.", sales=some(bare)) if bare else ""))[:280]}
 
     def payer_legs(self, shop, events, seen=None) -> set:
         """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
@@ -1143,8 +1166,8 @@ class Service:
             left = self.mark_sent(shop, cut, last["name"], t0)
             more = any(c["status"] == K.READY for c in claims if c not in cut)
             return {"text": self.unmarked(left, last["name"]) if left else
-                    f"{last['name']} is complete: its last {len(cut)} claims are marked sent. If you have not sent it, "
-                    f"download {last['name']}.csv from its attachments, or copy The file (CSV), and send it." + (" More claims are ready: press again." if more else ""),
+                    say("{batch} is complete: its last {n} claims are marked sent. If you have not sent it, download {batch}.csv from its attachments, "
+                        "or copy The file (CSV), and send it.", batch=last["name"], n=len(cut)) + (say(" More claims are ready: press again.") if more else ""),
                     "batch": last["name"]}
         waiting = sum(c["status"] == K.READY for c in claims) > FILE_MOST
         claims = sorted(claims, key=lambda c: c["status"] != K.READY)[:FILE_MOST]
@@ -1161,7 +1184,7 @@ class Service:
         back = [b for b in back if b[0] in stands]
         for i, (_, doctype, name) in enumerate(back):
             if i and time.monotonic() - t0 >= PRESS_BY / 2:       # one at least, so every press goes on
-                return {"text": f"No file yet: {i} returns were put on their claims and {len(back) - i} are left. Press again."}
+                return {"text": say("No file yet: {n} returns were put on their claims and {left} are left. Press again.", n=i, left=len(back) - i)}
             self.handle_sale(shop, doctype, name, {payer_name: None})
         if gone or back:
             claims = [c for c in self.not_sent(shop, payer_name, more_of) if c["name"] in taken]
@@ -1171,23 +1194,23 @@ class Service:
         for c in paid:                      # one never sent stays Ready: its payment may be another claim's, keyed by mistake
             if int(c.get("resubmissions") or 0):
                 self.save(shop, dict(c, status=K.PAID), ("status",))
-        out_text = (f" {len(gone)} taken out: their sale was cancelled." if gone else "") + \
-            (f" {len(paid)} left out: the payer has paid them." if paid else "") + \
-            (f" Returns put on their claims first: {len(back)}." if back else "")
+        out_text = (say(" {n} taken out: their sale was cancelled.", n=len(gone)) if gone else "") + \
+            (say(" {n} left out: the payer has paid them.", n=len(paid)) if paid else "") + \
+            (say(" Returns put on their claims first: {n}.", n=len(back)) if back else "")
         if not claims:
-            return {"text": f"No claim of {payer.get('title') or payer_name} is ready.{out_text}"}
+            return {"text": say("No claim of {payer} is ready.", payer=payer.get("title") or payer_name) + out_text}
         text = K.claims_file(claims, {"code": payer_name, **own})
         total = sum((C.D(c["payer_share"]) for c in claims), C.ZERO)
         batch = self.api.insert(shop["url"], shop["key"], self.dt("Claim Batch"), {
             "payer": payer_name, "made_on": self.today(), "claims": len(claims), "payer_share": str(total),
             "csv": text, "held": "\n".join(c["name"] for c in claims)})
         bname = (batch.get("data") or {}).get("name")
-        send = f"Download {bname}.csv from its attachments and send it to the payer."
+        send = say("Download {batch}.csv from its attachments and send it to the payer.", batch=bname)
         if not self.attach(shop, "Claim Batch", bname, f"{bname}.csv", text):       # the batch's own field still holds it
-            send = "Copy its file from The file (CSV) and send it to the payer."
+            send = say("Copy its file from The file (CSV) and send it to the payer.")
         left = self.mark_sent(shop, claims, bname, t0)
-        out_text += " More claims are ready: press again for the next file." if waiting and not left else ""
-        return {"text": f"{len(claims)} claims in {bname}, {K.money(total)} to claim. {self.unmarked(left, bname) if left else send}{out_text}",
+        out_text += say(" More claims are ready: press again for the next file.") if waiting and not left else ""
+        return {"text": say("{n} claims in {batch}, {total} to claim. ", n=len(claims), batch=bname, total=K.money(total)) + (self.unmarked(left, bname) if left else send) + out_text,
                 "batch": bname}
 
     def own_columns(self, shop, payer_name) -> dict:
@@ -1227,7 +1250,7 @@ class Service:
         rows = [r for r in rows if r.get("status") not in (K.REJECTED, K.BILLED) or C.D(r.get("received"))]
         found = K.by_month([r | {f: r.get(f"l_{f}") for f in REPORT_LINES} for r in rows])
         if not found:
-            return {"text": f"No claim of {plan_name} in the last {REPORT_MONTHS} months. Press Build claims first.", "level": "warning"}
+            return {"text": say("No claim of {plan} in the last {n} months. Press Build claims first.", plan=plan_name, n=REPORT_MONTHS), "level": "warning"}
         months = [f[:7] for f in firsts[:-1]]
         text = K.sponsor_report(found, months)
         name = (self.api.insert(shop["url"], shop["key"], self.dt("Sponsor Report"), {
@@ -1235,13 +1258,13 @@ class Service:
         sent = self.attach(shop, "Sponsor Report", name, f"{name}.csv", text)
         if int(plan.get("name_patients") or 0):
             sent = self.attach(shop, "Sponsor Report", name, f"{name}-patients.csv", K.sponsor_report(found, months, True)) and sent
-        return {"text": f"{name} is made: {REPORT_MONTHS} months of {plan_name}. " + (
-            "Open it under Sponsor reports to download its file." if sent else "Copy its file from The report (CSV).")
-            + " A sale counts once Build claims has made its claim."}
+        return {"text": say("{report} is made: {n} months of {plan}. ", report=name, n=REPORT_MONTHS, plan=plan_name) + (
+            say("Open it under Sponsor reports to download its file.") if sent else say("Copy its file from The report (CSV)."))
+            + say(" A sale counts once Build claims has made its claim.")}
 
     @staticmethod
     def unmarked(left, batch) -> str:
-        return f"{left} claims of {batch} are not marked sent yet: press Make the claims file again before you send it."
+        return say("{n} claims of {batch} are not marked sent yet: press Make the claims file again before you send it.", n=left, batch=batch)
 
     def mark_sent(self, shop, claims, batch, t0) -> int:
         """Each claim of a file marked sent, side by side; how many are left for the next press."""
@@ -1323,9 +1346,9 @@ class Service:
             ours = bool(mine and c) and c.get("payer") == remit.get("payer")
             if not ours and ref not in held:            # an unknown reference, or another payer's claim
                 for r in mine:
-                    r.update(expected="0", result="Unmatched")
+                    r.update(expected="0", result=say(UNMATCHED))
                 return 0, ""
-            was, says = dict(c), {"expected": "0", "result": "Unmatched"}
+            was, says = dict(c), {"expected": "0", "result": say(UNMATCHED)}
             if ours:
                 changed = self.put_right(shop, c, before and K.said(mine) == K.REFUSED, remit_name)
                 others = K.paid_by({n: w for n, w in K.counted(c).items() if n != remit_name})
@@ -1353,22 +1376,22 @@ class Service:
 
         # the claims not counted yet first, so every press goes on even where the remittance's own save fails
         refs = sorted([*per, *(ref for ref in held if ref not in per)], key=lambda ref: ref in per and ref in held)
-        with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:       # each claim is two round trips to the store
+        with ThreadPoolExecutor(max_workers=AT_ONCE, initializer=words.speak, initargs=(words.spoken(),)) as pool:       # each claim is two round trips to the store
             got = list(pool.map(safe, refs))
-        matched, words = sum(g[0] for g in got if g), sorted((g[1] for g in got if g and g[1]), key=lambda w: BILLED not in w)
-        left, astray = sum(g is None for g in got), sum(r.get("result") == "Unmatched" for r in rows)
+        matched, notes = sum(g[0] for g in got if g), sorted((g[1] for g in got if g and g[1]), key=lambda w: say(BILLED) not in w)
+        left, astray = sum(g is None for g in got), sum(r.get("result") in words.every(UNMATCHED) for r in rows)
         self.api.update(shop["url"], shop["key"], remittance, remit_name, {
             "status": "Matched" if matched == len(rows) and not left else "Partly matched", "lines": K.rows(rows)},
             wait=max(READ_TIMEOUT, SAVE_BY - (time.monotonic() - t0)))
-        text = f"{matched} of {len(rows)} lines matched."
+        text = say("{matched} of {n} lines matched.", matched=matched, n=len(rows))
         if left:
-            text += f" {left} claim{'s' * (left > 1)} left: press Match again."
+            text += say(" 1 claim left: press Match again." if left == 1 else " {n} claims left: press Match again.", n=left)
         if astray:
-            text += (f" {astray} lines name" if astray > 1 else " 1 line names") + \
-                " no claim of this payer: correct, save and press Match again."
-        for i, w in enumerate(words):
+            text += say(" 1 line names no claim of this payer: correct, save and press Match again." if astray == 1 else
+                        " {n} lines name no claim of this payer: correct, save and press Match again.", n=astray)
+        for i, w in enumerate(notes):
             if len(text) + len(w) > SAID_MAX:
-                text += f" {len(words) - i} more claims changed."
+                text += say(" {n} more claims changed.", n=len(notes) - i)
                 break
             text += f" {w}."
         return {"text": text}
@@ -1392,13 +1415,13 @@ class Service:
     @staticmethod
     def told(was, c) -> str:
         """A claim that was put right, in words; nothing when it ends as it was."""
-        moved = [f"{word} was {K.money(had)}, now {K.money(now)}" for word, had, now in (
+        moved = [say("{what} was {had}, now {now}", what=say(word), had=K.money(had), now=K.money(now)) for word, had, now in (
             (word, C.D(was.get(f)), C.D(c.get(f))) for word, f in (("the payer's share", "payer_share"), ("Received", "received")))
             if had != now]
         if not moved and was["status"] == c["status"]:
             return ""
-        text = f"{K.file_ref(c)}: {' and '.join(moved)}" if moved else f"{K.file_ref(c)} is {c['status']}"
-        return text + (BILLED if c["status"] == K.BILLED else "")
+        text = f"{K.file_ref(c)}: {say(' and ').join(moved)}" if moved else say("{claim} is {status}", claim=K.file_ref(c), status=say(c["status"]))
+        return text + (say(BILLED) if c["status"] == K.BILLED else "")
 
     def seen(self, shop, ref) -> dict:
         """The matched remittances that name a claim, {remittance: its lines for the claim}: what an earlier version
@@ -1409,7 +1432,7 @@ class Service:
         out = {}
         for r in filter(None, (self.remittance(shop, n) for n in sorted(names))):
             mine = [l for l in r.get("lines") or [] if l.get("claim_ref") == ref and l.get("result")
-                    and l["result"] != "Unmatched"]
+                    and l["result"] not in words.every(UNMATCHED)]
             if mine:
                 out[r["name"]] = mine
         return out
@@ -1432,11 +1455,11 @@ class Service:
         have = K.counted(c)
         return sorted(n for n in {*now, *have} if (K.said(now[n]) if n in now else None) != have.get(n))
 
-    def as_it_stands(self, shop, c, done, to_do) -> dict | None:
+    def as_it_stands(self, shop, c, billing: bool) -> dict | None:
         """The check before a claim is billed or settled: never from a payment counted twice or taken off since, a
         remittance line saved and not matched, or a sale whose goods came back since the last *Build claims*. None when
         all of it is right; else nothing is done, what can be put right on the claim is, and the answer says what to do."""
-        was, again = dict(c), f"then press again if it is still to {to_do}."
+        was = dict(c)
         for _, doctype, name in self.booked(shop, [c])[1]:
             self.handle_sale(shop, doctype, name, {c.get("payer"): None})
             c.update(self.claim(shop, c["name"]))
@@ -1444,11 +1467,14 @@ class Service:
             self.save(shop, c)
         said = self.told(was, c)
         if said:
-            return {"text": f"Nothing was {done}: {said}. Check the claim, {again}", "level": "warning"}
+            return {"text": say("Nothing was billed: {why}. Check the claim, then press again if it is still to bill." if billing else
+                                "Nothing was settled: {why}. Check the claim, then press again if it is still to settle.", why=said), "level": "warning"}
         late = self.not_matched(shop, c)
         if late:
-            return {"text": f"Nothing was {done}: {late[0]} has a line for this claim that is not matched as it stands now. Open "
-                            f"{late[0]}, press Match, {again}", "level": "warning"}
+            return {"text": say("Nothing was billed: {remittance} has a line for this claim that is not matched as it stands now. Open "
+                                "{remittance}, press Match, then press again if it is still to bill." if billing else
+                                "Nothing was settled: {remittance} has a line for this claim that is not matched as it stands now. Open "
+                                "{remittance}, press Match, then press again if it is still to settle.", remittance=late[0]), "level": "warning"}
         return None
 
     def move_claim(self, shop, claim_name, to) -> dict:
@@ -1457,11 +1483,11 @@ class Service:
         c = self.claim(shop, claim_name)
         if not c:
             raise ValueError("no such claim")
-        wrong = self.as_it_stands(shop, c, "settled", "settle") if to == K.PAID else None
+        wrong = self.as_it_stands(shop, c, billing=False) if to == K.PAID else None
         if wrong:
             return wrong
         if to == K.PAID and c["status"] != K.SHORT:
-            return {"text": "Only a short-paid claim is settled as it stands.", "level": "warning"}
+            return {"text": say("Only a short-paid claim is settled as it stands."), "level": "warning"}
         payer = self.payer(shop, c.get("payer")) or {}
         try:
             K.move(c, to, payer=payer)
@@ -1470,14 +1496,14 @@ class Service:
         self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
                         {k: c.get(k) for k in ("status", "resubmissions", "incomplete_reason")} |
                         ({"incomplete_reason": ""} if to == K.READY else {}))
-        return {"text": f"{K.file_ref(c)} is {c['status']}."}
+        return {"text": say("{claim} is {status}", claim=K.file_ref(c), status=say(c["status"])) + "."}
 
     def bill_back(self, shop, claim_name) -> dict:
         """What the payer did not pay, owed by the customer again (FR-K4-05): the door books it, then the claim says so."""
         c = self.claim(shop, claim_name)
         if not c:
             raise ValueError("no such claim")
-        wrong = self.as_it_stands(shop, c, "billed", "bill")
+        wrong = self.as_it_stands(shop, c, billing=True)
         if wrong:
             return wrong
         try:
@@ -1485,16 +1511,16 @@ class Service:
         except ValueError as e:
             return {"text": str(e), "level": "warning"}
         got = self.api.bill_back(shop["url"], shop["key"], {"sale": c.get("sale"), "claim_ref": c["claim_ref"],
-                                                           "amount": c["billed_back"], "reason": "claim not paid"})
+                                                           "amount": c["billed_back"], "reason": say("claim not paid")})
         if got is None:
-            return {"text": "Your POS app has no payer door yet: nothing was billed.", "level": "warning"}
+            return {"text": say("Your POS app has no payer door yet: nothing was billed."), "level": "warning"}
         if got.get("refused"):                              # the door's own words: e.g. bill it back after the day's close
-            return {"text": f"Nothing was billed: {got['refused']}", "level": "warning"}
+            return {"text": say("Nothing was billed: {why}", why=got["refused"]), "level": "warning"}
         if not got.get("journal"):                          # the door names the journal it booked, or nothing was
-            return {"text": "The payer door booked nothing: the claim is unchanged.", "level": "warning"}
+            return {"text": say("The payer door booked nothing: the claim is unchanged."), "level": "warning"}
         self.api.update(shop["url"], shop["key"], self.dt("Claim"), c["name"],
                         {"status": c["status"], "billed_back": c["billed_back"]})
-        return {"text": f"{K.money(c['billed_back'])} is owed by the customer again, on their own sale."}
+        return {"text": say("{amount} is owed by the customer again, on their own sale.", amount=K.money(c["billed_back"]))}
 
     # ── the calls ────────────────────────────────────────────────────────────
 
@@ -1526,6 +1552,7 @@ class Service:
             return testcall.answer(route_key, lambda: self.readable(shop, point), KeyRefused)
         try:
             body = json.loads(raw)
+            words.listen(body)
             if not isinstance(body, dict):
                 raise ValueError("not an object")
             if point == "desk_action":
@@ -1541,12 +1568,14 @@ class Service:
         except ValueError as e:
             return 400, {"error": str(e)}
         if shop is None:
-            return (200, _message("No key from this shop has reached this app yet. Check that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, press Connect again.", "warning")) \
+            return (200, _message(say("No key from this shop has reached this app yet. Check that the app's user has its key and, if the site could not reach the app, or a key was lost or changed, press Connect again."), "warning")) \
                 if point == "desk_action" else (503, {"error": "not set up"})
         try:
             self.local.t0 = time.monotonic() if point == "payer" else None
             if point == "payer":
-                return 200, (self.covers(shop, ctx) if ctx["call"] == "covers" else self.coverage(shop, ctx))
+                with ThreadPoolExecutor(max_workers=1) as pool:         # beside the answer's own reads: a sale never waits for it alone
+                    words.speak(pool.submit(self.language, shop).result)
+                    return 200, (self.covers(shop, ctx) if ctx["call"] == "covers" else self.coverage(shop, ctx))
             name = recs[0].get("name") or ""
             if route_key == "claims":
                 return 200, _message(self.build_claims(shop)["text"])

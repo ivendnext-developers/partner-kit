@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import os
 import socket
 import sys
@@ -760,6 +761,24 @@ class Erasure(Base):
 
     def listed(self):
         return self.press("/rxc/erasure/list", press_body(self.ERA))
+
+    def test_an_erasure_begun_in_arabic_is_finished_in_english(self):
+        """Each outcome is read again at the next press, whoever pressed the first: one record is never counted twice, nor lost."""
+        said = []
+        for lang, route in (("ar", "list"), ("ar", "erase"), ("en", "erase")):
+            body = press_body(self.ERA, reference="Minutes 12/2026")
+            body["context"]["lang"] = lang
+            raw = json.dumps(body).encode()
+            said.append(self.svc.handle("POST", f"/rxc/erasure/{route}", sign(raw, f"secret-{app.PRESSES[f'/rxc/erasure/{route}']}"), raw)[1])
+            if route == "erase" and lang == "ar":
+                rec = self.shop.rows(f"{P} Erasure")[0]
+                self.assertEqual((rec["status"], rec["erased_count"], rec["kept_count"]), ("Erased", 2, 1))
+                self.assertTrue(all(re.search("[\u0600-\u06ff]", r["outcome"]) for r in rec["patients"]))
+                rec["status"], rec["patients"][0]["outcome"] = "Listed", ""       # as if the first press had stopped before one
+        self.assertTrue(all(re.search("[\u0600-\u06ff]", s["message"]["body"]) for s in said[:2]))
+        self.assertTrue(said[2]["message"]["body"].startswith("Erased 1 patient. 1 kept"), said[2])
+        rec = self.shop.rows(f"{P} Erasure")[0]
+        self.assertEqual((rec["status"], rec["erased_count"], rec["kept_count"]), ("Erased", 2, 1))
 
     def test_nobody_is_listed_until_the_shop_sets_its_period(self):
         del self.shop.rows(f"{P} Settings")[0]["keep_years"]

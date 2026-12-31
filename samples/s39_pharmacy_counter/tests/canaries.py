@@ -23,6 +23,13 @@ R, S, M, X, V, L = "test_rules.", "test_service.", "test_manifest.ManifestTest."
 RX, SV, SU = "rxrules.py", "service/app.py", "substitutes.py"
 
 CANARIES = [
+    # the reader's language
+    ("a check is answered in the call's language", SV, "            words.listen(body)\n            ctx = rxrules.sale_context", "            ctx = rxrules.sale_context",
+     "test_words.InArabic.test_each_call_is_answered_in_its_own_language"),
+    ("each kept patient is written in the presser's language", SV, "initializer=words.speak, initargs=(words.spoken(),)", "initializer=None",
+     S + "Erasure.test_an_erasure_begun_in_arabic_is_finished_in_english"),
+    ("an outcome is read in every language", SV, "erased = words.every(rxrules.ERASED_ROW)", "erased = {say(rxrules.ERASED_ROW)}",
+     S + "Erasure.test_an_erasure_begun_in_arabic_is_finished_in_english"),
     # who may sell
     ("a counter assistant is stopped", RX, "            if licensed(ph, today):\n", "            if True:\n",
      R + "WhoMaySell.test_a_counter_assistant_is_stopped_and_a_pharmacist_served"),
@@ -299,7 +306,7 @@ CANARIES = [
     ("no reservation after the till's budget", SV, "if self.clock() - started > RESERVE_BY:", "if False:",
      S + "Desk.test_a_reservation_is_never_made_after_the_tills_budget"),
     # the last review's folds
-    ("an item not on the prescription", RX, '            return _refuse(line, "is not on the prescription this sale names.")\n',
+    ("an item not on the prescription", RX, '            return _refuse(line, say("is not on the prescription this sale names."))\n',
      '            continue\n', R + "Prescriptions.test_an_item_not_on_the_prescription_is_refused"),
     ("a scheduled line in an unconvertible unit is refused", RX, 'if rules[i] and qty[i] is None:', "if False:",
      R + "Prescriptions.test_a_scheduled_line_in_a_unit_with_no_conversion_is_refused"),
@@ -487,8 +494,8 @@ CANARIES = [
     ("a 0.1.4 shop gets no sent sale", SV, "                return []                                 # a 0.1.4 shop",
      "                spent = set()                             # a 0.1.4 shop",
      S + "SentSale.test_a_shop_on_0_1_4_offers_no_sent_sale"),
-    ("the Desk's refusal names no till", RX, "            if on_desk:\n                return _refuse(lines[i], \"Only a pharmacist may sell this. Ask",
-     "            if False:\n                return _refuse(lines[i], \"Only a pharmacist may sell this. Ask",
+    ("the Desk's refusal names no till", RX, "            if on_desk:\n                return _refuse(lines[i], say(\"Only a pharmacist may sell this. Ask",
+     "            if False:\n                return _refuse(lines[i], say(\"Only a pharmacist may sell this. Ask",
      R + "WhoMaySell.test_the_refusal_says_what_to_do_at_the_till_and_on_the_desk"),
     ("a wrong typed date is refused at the filling address", RX, 'and ctx.get("fillable") and typed in ("", days[0]):',
      'and ctx.get("fillable"):', R + "RxDate.test_a_wrong_typed_date_is_still_refused_at_the_filling_address"),

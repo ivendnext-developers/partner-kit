@@ -27,6 +27,13 @@ CP, CL, SV, IN = "copay.py", "claims.py", "service/app.py", "service/insurers.py
 IT, IH, OC = "test_insurer.AtTheTill.", "test_insurer.OverHttp.", "test_insurer.Columns."
 
 CANARIES = [
+    # the reader's language
+    ("the till is answered in the site's language", SV, "words.speak(pool.submit(self.language, shop).result)", "pass",
+     "test_words.AtTheTill.test_the_cashier_reads_the_sites_language"),
+    ("a site not updated reads English", SV, "            except KeyRefused:\n                lang = \"\"", "            except KeyRefused:\n                lang = \"ar\"",
+     "test_words.AtTheTill.test_a_site_that_gives_no_language_is_answered_in_english_and_one_that_is_slow_keeps_its_own"),
+    ("an unmatched line is told apart in every language", SV, 'r.get("result") in words.every(UNMATCHED) for r in rows)', 'r.get("result") == UNMATCHED for r in rows)',
+     S + "CountedOnce.test_a_line_that_names_no_claim_is_told_apart_whoever_matched_it"),
     ("a unit that did not come is a right lost, never no unit", SV, 'if gone := asked.left_out(out["data"], fields):', "if gone := []:",
      S + "LostRight.test_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the test reads an item with its unit", SV, '["name", "stock_uom"], limit=1)', '["name"], limit=1)', S + "TestCall.test_read_on_item_taken_away_brings_no_error_and_is_said"),
@@ -331,7 +338,7 @@ CANARIES = [
      ONCE + "test_a_claim_another_person_saved_meanwhile_waits_for_the_next_press"),
     ("the claims not counted yet come first", SV, "key=lambda ref: ref in per and ref in held)", "key=lambda ref: 0)",
      ONCE + "test_every_press_goes_on_even_where_the_remittances_own_save_fails"),
-    ("a claim billed to the customer is said first", SV, "key=lambda w: BILLED not in w)", "key=lambda w: 0)",
+    ("a claim billed to the customer is said first", SV, "key=lambda w: say(BILLED) not in w)", "key=lambda w: 0)",
      ONCE + "test_a_claim_billed_to_the_customer_is_said_first"),
     ("the answer fits the Desk's window", SV, "            if len(text) + len(w) > SAID_MAX:", "            if False:",
      ONCE + "test_the_answer_fits_the_desks_window_whatever_changed"),
@@ -343,13 +350,13 @@ CANARIES = [
      ONCE + "test_nothing_is_settled_from_what_an_earlier_version_counted_wrong"),
     ("a claim put right is saved before it is looked at", SV, "            self.save(shop, c)\n        said = ", "            pass\n        said = ",
      ONCE + "test_a_claim_whose_payment_was_deleted_since_is_not_settled"),
-    ("the clerk reads the sale's number", SV, """f"{K.file_ref(c)} is {c['status']}."}""", """f"{c['name']} is {c['status']}."}""",
+    ("the clerk reads the sale's number", SV, """say("{claim} is {status}", claim=K.file_ref(c), status=say(c["status"])) + "."}""", """say("{claim} is {status}", claim=c["name"], status=say(c["status"])) + "."}""",
      ONCE + "test_the_answers_name_a_claim_by_its_sales_number"),
     ("a claim is found by its sale's number", "manifest.json", '"value": "Read Only"', '"value": "Dynamic Link"',
      M + "test_the_claims_sale_is_shown_as_text_which_desks_search_reads"),
     ("nor from one an earlier version counted twice", SV, "        if was[0] != K.paid_by(K.counted(c)) or", "        if False or",
      ONCE + "test_nothing_is_billed_from_what_an_earlier_version_counted_wrong"),
-    ("a claim billed to the customer is said", SV, 'BILLED if c["status"] == K.BILLED else "")', '"")',
+    ("a claim billed to the customer is said", SV, 'say(BILLED) if c["status"] == K.BILLED else "")', '"")',
      ONCE + "test_a_claim_billed_to_the_customer_is_never_reopened_only_said"),
     ("a claim counted twice before is put right", CL, '        claim["received"] = str(paid_by(marks))\n', "        pass\n",
      ONCE + "test_a_claim_counted_twice_before_is_put_right_by_the_next_press"),
@@ -489,7 +496,7 @@ CANARIES = [
     ("by the same payer code too", SV, "            if service and not here:", "            if False:", S + "Claims.test_another_services_sale_by_the_same_payer_code_waits_and_is_named"),
     ("a return goes by its claim's payer", SV, 'sale["payer"] = claim["payer"] if claim else ', 'sale["payer"] = sale["payer"] if claim else ', S + "Claims.test_a_payer_whose_code_was_changed_since_the_sale_is_billed_and_its_return_counts"),
     ("a press with nothing done says so to nobody", SV, "            if done:  ", "            if True:  ", S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
-    ("the failed sales are named", SV, 'Will be tried again: {some(failed)}."', 'Will be tried again: {len(failed)}."', S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
+    ("the failed sales are named", SV, 'Will be tried again: {sales}.", sales=some(failed))', 'Will be tried again: {sales}.", sales=len(failed))', S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
     ("the answer fits the Desk's window", SV, ' if bare else ""))[:280]}', ' if bare else ""))}', S + "Claims.test_the_longest_answer_fits_the_desks_window"),
     # a share by product, and a patient program (0.8.0)
     ("a row's own co-pay", CP, 'return D((row or {}).get("copay_percent")) or D(plan.get("copay_percent"))', 'return D(plan.get("copay_percent"))', SH + "test_each_line_has_its_own"),

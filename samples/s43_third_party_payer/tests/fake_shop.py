@@ -41,6 +41,7 @@ class FakeShop:
         self.door = True
         self.refuse = None
         self.release = "26.12.0"
+        self.language = "en"
         self.default_list = {}
         self.seq = itertools.count(1)
 
@@ -102,6 +103,14 @@ class FakeShop:
         out = out[:limit] if limit else out
         self.sent += [(doctype, r) for r in out]
         return out
+
+    def get_one(self, url, key, doctype, name):
+        """The site's settings (*System Settings*), the one record read whole: 403 on a site that has not given the app the right."""
+        if self.fail:
+            raise app.ShopUnreadable("down")
+        if self.language is None:
+            raise app.KeyRefused("the shop answered 403")
+        return {"name": name, "language": self.language}
 
     def insert(self, url, key, doctype, doc):
         self._down(("insert", doctype))

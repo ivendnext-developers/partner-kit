@@ -7,7 +7,7 @@ FROM python:3.12-slim
 RUN useradd --system --create-home --uid 10001 app
 WORKDIR /app
 COPY tools/app_template/service/ /app/tools/app_template/service/
-COPY samples/s43_third_party_payer/copay.py samples/s43_third_party_payer/claims.py /app/samples/s43_third_party_payer/
+COPY samples/s43_third_party_payer/copay.py samples/s43_third_party_payer/claims.py samples/s43_third_party_payer/words.py /app/samples/s43_third_party_payer/
 COPY samples/s43_third_party_payer/service/ /app/samples/s43_third_party_payer/service/
 
 USER app

@@ -52,6 +52,8 @@ import json
 import re
 import time
 
+from words import say
+
 SKEW_S = 300          # a request stamped further than this from our clock is refused (a replay window, not a clock)
 TEXT_MAX = 140        # every sentence the till or the Desk shows: plain text, 1 to 140 characters
 SEQ_WIDTH = 4         # <customer>~0001: the patient's dispensings, in the order they were taken
@@ -446,8 +448,8 @@ def find_rx(ref: str, customer: str, rxs: dict) -> tuple[dict | None, str]:
     if len(same) == 1:
         return same[0], ""
     if len(same) > 1:
-        return None, f"Prescription {ref} is on more than one record. Use the record's number."
-    return None, f"No prescription {ref} was found."
+        return None, say("Prescription {ref} is on more than one record. Use the record's number.", ref=ref)
+    return None, say("No prescription {ref} was found.", ref=ref)
 
 
 def dispensings_of(records) -> list:
@@ -676,7 +678,7 @@ def pick_sent(sent: list, lines: list, rules: list, qty: list) -> tuple[dict | N
 
 
 def _refuse(line: dict | None, text: str) -> dict:
-    head = f"Line {line['n']}: {plain(line['item'], 24)}: " if line else ""
+    head = say("Line {n}: {item}: ", n=line["n"], item=plain(line["item"], 24)) if line else ""
     return {"verdict": "refuse", "reason": plain(head + text)}
 
 
@@ -741,19 +743,19 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
 
     for i in live:
         if rules[i] and qty[i] is None:
-            return _refuse(lines[i], f"its unit {plain(lines[i]['uom'], 12)} has no conversion to the stock unit.")
+            return _refuse(lines[i], say("its unit {uom} has no conversion to the stock unit.", uom=plain(lines[i]["uom"], 12)))
 
     # 1 · dispensed medicine is not taken back (P5, VR-11)
     for i in back:
         if rules[i] and not rules[i]["returnable"] and not shop.get("cancels"):    # 1.4.2: an order's goods never left the store
-            return _refuse(lines[i], "Dispensed medicine cannot be taken back.")
+            return _refuse(lines[i], say("Dispensed medicine cannot be taken back."))
 
     # 2 · the front of the shop sells no prescription, pharmacist-only or dispensary medicine (VR-07)
     if route == "front":
         for i in sold:
             r = rules[i]
             if r and (r["rx"] or r["pharmacist"] or r["dispensary"]):
-                return _refuse(lines[i], "Sell this at the dispensary.")
+                return _refuse(lines[i], say("Sell this at the dispensary."))
 
     # 3 · pharmacist only (VR-06), from the app's own Pharmacist record, its licence in date (F12). 0.1.5: a sale a
     # pharmacist rang and sent to this till, which this cashier rang up (``sent``: the park), is the pharmacist's sale:
@@ -770,27 +772,27 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
                 by_sender = True
                 break
             if ph and ph["active"] and not ph.get("delegate"):
-                until = ph["valid_until"].isoformat() if ph["valid_until"] else "a date not set"
-                return _refuse(lines[i], f"Only a pharmacist may sell this: your licence ran out on {until}.")
+                until = ph["valid_until"].isoformat() if ph["valid_until"] else say("a date not set")
+                return _refuse(lines[i], say("Only a pharmacist may sell this: your licence ran out on {until}.", until=until))
             if sent and not licensed(sent["pharmacist"], today):
-                return _refuse(lines[i], "Only a pharmacist may sell this: the one who sent it can't today. Void it; ask "
-                                         "a pharmacist to ring it up.")
+                return _refuse(lines[i], say("Only a pharmacist may sell this: the one who sent it can't today. Void it; ask "
+                                             "a pharmacist to ring it up."))
             if sent:
-                return _refuse(lines[i], "Only a pharmacist may sell this: it is more than the pharmacist sent. Take the "
-                                         "extra off, or ask a pharmacist.")
+                return _refuse(lines[i], say("Only a pharmacist may sell this: it is more than the pharmacist sent. Take the "
+                                             "extra off, or ask a pharmacist."))
             if on_desk:
-                return _refuse(lines[i], "Only a pharmacist may sell this. Ask a pharmacist to submit it.")
-            return _refuse(lines[i], "Only a pharmacist may sell this. Ask a pharmacist to ring it up; they can send it "
-                                     "to this till.")
+                return _refuse(lines[i], say("Only a pharmacist may sell this. Ask a pharmacist to submit it."))
+            return _refuse(lines[i], say("Only a pharmacist may sell this. Ask a pharmacist to ring it up; they can send it "
+                                         "to this till."))
 
     # 4 · a named customer for a prescription or a frequency cap (VR-34); 5 · the patient's identity (VR-08)
     for i in sold:
         r = rules[i]
         if needs_name(r) and shop["walk_in"]:
-            return _refuse(lines[i], "needs a named customer, not a walk-in sale.")
+            return _refuse(lines[i], say("needs a named customer, not a walk-in sale."))
         for _tick, field, words in IDENTITY:
             if r and field in r["ids"] and not shop["customer_fields"].get(field):
-                return _refuse(lines[i], ID_REFUSAL.format(words=words))
+                return _refuse(lines[i], say(ID_REFUSAL, words=say(words)))
 
     # 6 · the quantity cap per sale, in the stock unit (VR-09)
     per_item: dict = {}
@@ -800,7 +802,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     for i in sold:
         r = rules[i]
         if r and r["qty_cap"] and per_item[lines[i]["item"]] > r["qty_cap"] + 1e-9:
-            return _refuse(lines[i], f"No more than {_fmt(r['qty_cap'])} may be sold at once.")
+            return _refuse(lines[i], say("No more than {qty} may be sold at once.", qty=_fmt(r["qty_cap"])))
 
     # 7 · prescriptions (VR-01 to VR-05, VR-33, and the freeze after the first dispense)
     # the sent sale's own reservation is this sale's (0.1.5): it is taken over, never counted against it
@@ -850,39 +852,39 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     for i in rx_lines:
         line, r = lines[i], rules[i]
         if not named:
-            what = "a prescription number field" if on_desk else "the prescription number in Sale details"
-            return _refuse(line, f"needs a prescription. Add {what}.")
+            return _refuse(line, say("needs a prescription. Add a prescription number field.") if on_desk else
+                           say("needs a prescription. Add the prescription number in Sale details."))
         if why:
             return _refuse(line, why)
         rx = next((x for x in found if any(it["item"] == prescribed(line["item"]) for it in x["items"])), None)
         if line["item"] in barred:
-            return _refuse(line, "is not the one prescribed, and its drug schedule allows no other maker's.")
+            return _refuse(line, say("is not the one prescribed, and its drug schedule allows no other maker's."))
         if not rx:
-            return _refuse(line, "is not on the prescription this sale names.")
+            return _refuse(line, say("is not on the prescription this sale names."))
         if line["item"] in instead and not licensed(shop["pharmacist"], today):
             if not (sent and licensed(sent["pharmacist"], today) and sent["items"].get(line["item"], 0.0) + 1e-9 >= sum(
                     qty[j] for j in rx_lines if lines[j]["item"] == line["item"])):
-                return _refuse(line, f"Only a pharmacist may sell this in place of {plain(instead[line['item']], 24)}.")
+                return _refuse(line, say("Only a pharmacist may sell this in place of {item}.", item=plain(instead[line["item"]], 24)))
             by_sender = True
         if rx["customer"] != ctx["customer"]:
-            return _refuse(line, f"Prescription {rx['name']} is for another patient.")
+            return _refuse(line, say("Prescription {rx} is for another patient.", rx=rx["name"]))
         if not rx["active"]:
-            return _refuse(line, f"Prescription {rx['name']} is cancelled.")
+            return _refuse(line, say("Prescription {rx} is cancelled.", rx=rx["name"]))
         written = _date(rx["date_written"])
         if not written:
-            return _refuse(line, f"Prescription {rx['name']} has no date written.")
+            return _refuse(line, say("Prescription {rx} has no date written.", rx=rx["name"]))
         if written > today:
-            return _refuse(line, f"Prescription {rx['name']} is dated {written.isoformat()}, after today.")
+            return _refuse(line, say("Prescription {rx} is dated {date}, after today.", rx=rx["name"], date=written.isoformat()))
         if r["validity"] and today >= written + datetime.timedelta(days=r["validity"]):
             last = written + datetime.timedelta(days=r["validity"] - 1)
-            return _refuse(line, f"Prescription {rx['name']} was valid until {last.isoformat()}.")
+            return _refuse(line, say("Prescription {rx} was valid until {date}.", rx=rx["name"], date=last.isoformat()))
         fp = fingerprint(rx)
         # 1.4.2: an order that still waits has dispensed nothing: its prescription may be corrected, and the order changed
         first = min((d for d in shop["dispensings"] if d["status"] in (DISPENSED, RETURNED)
                      and not (d["lines"] and all(x.get("waits") for x in d["lines"] if x.get("rx") == rx["name"]))
                      and rx["name"] in d["fingerprints"]), key=lambda d: d["seq"], default=None)
         if first and first["fingerprints"][rx["name"]] != fp:
-            return _refuse(line, f"Prescription {rx['name']} was changed after it was dispensed. Enter a new one.")
+            return _refuse(line, say("Prescription {rx} was changed after it was dispensed. Enter a new one.", rx=rx["name"]))
         fills = rx["fills"]
         if r["max_fills"]:
             fills = min(fills, r["max_fills"])
@@ -891,26 +893,26 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         mine = [d for d in counted if any(x.get("rx") == rx["name"] and x["qty"] > 0 for x in d["lines"])
                 and not undone(d, rx["name"])]
         # 0.1.5: what an unpaid sale holds comes back when its day closes; a voided one, sooner, by hand
-        held = f"Prescription {rx['name']} is held by an unpaid sale. If voided, the pharmacist in charge frees it " \
-               "on the Desk." if any(d["status"] == RESERVED and d["source"] != "desk" for d in mine) else ""
+        held = say("Prescription {rx} is held by an unpaid sale. If voided, the pharmacist in charge frees it on the Desk.", rx=rx["name"]) \
+            if any(d["status"] == RESERVED and d["source"] != "desk" for d in mine) else ""
         order = next((x["waits"] for d in mine for x in d["lines"] if x.get("rx") == rx["name"] and x.get("waits")), "")
         if order and not held:        # 1.4.2: a fill waiting on an order at the till
-            held = f"Prescription {rx['name']} is on order {order}: hand that over, or cancel it."
+            held = say("Prescription {rx} is on order {order}: hand that over, or cancel it.", rx=rx["name"], order=order)
         if (rx["retained"] and mine) or (r["max_occasions"] and len(mine) >= r["max_occasions"]):
-            return _refuse(line, held or f"Prescription {rx['name']} has nothing left to dispense.")
+            return _refuse(line, held or say("Prescription {rx} has nothing left to dispense.", rx=rx["name"]))
         if r["one_drug"] and len({it["item"] for it in rx["items"]}) > 1:
-            return _refuse(line, f"Prescription {rx['name']} names more than one drug; this class allows one per prescription.")
+            return _refuse(line, say("Prescription {rx} names more than one drug; this class allows one per prescription.", rx=rx["name"]))
         per_fill = sum(it["qty"] for it in rx["items"] if it["item"] == prescribed(line["item"]))
         dispensed = sum(x["qty"] for x in [x for d in counted for x in d["lines"]] + coming
                         if x.get("rx") == rx["name"] and (x.get("for") or x.get("item")) == prescribed(line["item"]))
         left = per_fill * fills - dispensed
         if left <= 1e-9:
-            return _refuse(line, held or f"Prescription {rx['name']} has nothing left to dispense.")
+            return _refuse(line, held or say("Prescription {rx} has nothing left to dispense.", rx=rx["name"]))
         want = sum(qty[j] for j in rx_lines if prescribed(lines[j]["item"]) == prescribed(line["item"]))
         if r["qty_cap"] and want > r["qty_cap"] + 1e-9:         # 1.6.0: two makers' of one medicine are one medicine
-            return _refuse(line, f"No more than {_fmt(r['qty_cap'])} may be sold at once.")
+            return _refuse(line, say("No more than {qty} may be sold at once.", qty=_fmt(r["qty_cap"])))
         if want > min(left, per_fill) + 1e-9:
-            return _refuse(line, f"Prescription {rx['name']} has only {_fmt(min(left, per_fill))} of this left.")
+            return _refuse(line, say("Prescription {rx} has only {qty} of this left.", rx=rx["name"], qty=_fmt(min(left, per_fill))))
         fps[rx["name"]] = fp
         record_lines.append({"item": line["item"], "qty": qty[i], "rx": rx["name"], "schedules": r["schedules"],
                              **({"for": instead[line["item"]]} if line["item"] in instead else {})})
@@ -922,7 +924,7 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         for i in sold:
             r = rules[i]
             if r and r["own_sale"] and prescribed(lines[i]["item"]) not in listed:
-                return _refuse(lines[i], "Sell this in a sale of its own: it is not on the prescription this sale names.")
+                return _refuse(lines[i], say("Sell this in a sale of its own: it is not on the prescription this sale names."))
 
     # 7c · the prescription's date on the sale, for a register that books it: the date the named prescriptions were
     # written. The Desk's answer fills its field. 0.1.4: the till's answer fills the sale detail, on the dispensary's
@@ -937,8 +939,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         and all(_date(x["date_written"]) for x in covering) else []
     typed, needed = detail(RX_DATE), any(rules[i]["rx_date"] for i in rx_lines)
     if rx_lines and len(days) > 1 and (typed or needed):
-        return _refuse(lines[rx_lines[0]], f"Prescriptions {', '.join(x['name'] for x in covering)} were written on "
-                                           "different days. Sell each in a sale of its own.")
+        return _refuse(lines[rx_lines[0]], say("Prescriptions {rxs} were written on different days. Sell each in a sale of its own.",
+                                              rxs=", ".join(x["name"] for x in covering)))
     if len(days) == 1 and on_desk and ctx.get("fillable"):   # a linked document's too, filled again from the prescription
         fill = {f"{field_prefix(prefix)}_{DESK_FIELDS[RX_DATE]}": days[0]}
     elif len(days) == 1 and ctx.get("fillable") and typed in ("", days[0]):   # the till: the sale detail by its name
@@ -961,11 +963,11 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     elif len(days) == 1 and ctx.get("fillable") and rx_lines:
         # a date typed and wrong is refused, as before: at an order's or a layaway's placement a fill is not written, so
         # a wrong typed date would book (on a sale nobody types it now: it is filled)
-        return _refuse(lines[rx_lines[0]], f"Prescription {covering[0]['name']} was written on {days[0]}. Correct the "
-                                           "date in Sale details.")
+        return _refuse(lines[rx_lines[0]], say("Prescription {rx} was written on {date}. Correct the date in Sale details.",
+                                              rx=covering[0]["name"], date=days[0]))
     elif len(days) == 1 and rx_lines and not on_desk and typed != days[0] and (typed or needed):
-        return _refuse(lines[rx_lines[0]], f"needs the prescription's date in Sale details: {days[0]}." if not typed else
-                       f"Prescription {covering[0]['name']} was written on {days[0]}. Correct the date in Sale details.")
+        return _refuse(lines[rx_lines[0]], say("needs the prescription's date in Sale details: {date}.", date=days[0]) if not typed else
+                       say("Prescription {rx} was written on {date}. Correct the date in Sale details.", rx=covering[0]["name"], date=days[0]))
 
     # 8 · directions and a doctor's name, per product group or schedule
     for i in sold:
@@ -977,11 +979,11 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
                                                 if it["item"] == asked_for and it["directions"]), "") \
                 or (shop["items"].get(line["item"]) or {}).get("directions", "")
             if not doctor:
-                return _refuse(line, "needs the doctor's name in Sale details." if not on_desk
-                               else "needs the prescriber's name.")
+                return _refuse(line, say("needs the doctor's name in Sale details.") if not on_desk
+                               else say("needs the prescriber's name."))
             if not words:
-                return _refuse(line, "needs directions for use in Sale details." if not on_desk
-                               else "needs directions for use.")
+                return _refuse(line, say("needs directions for use in Sale details.") if not on_desk
+                               else say("needs directions for use."))
 
     # 9 · the frequency cap per patient (VR-10), reserved with the sale
     for i in sold:
@@ -1004,9 +1006,9 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             if had + now > cap + 1e-9:
                 order = next((o for o, q in waits.items() if had - q + now <= cap + 1e-9), "")
                 if order:             # 1.4.2: the patient's own order holds it: say which, and what to do
-                    return _refuse(lines[i], f"The patient's order {order} uses up the limit: hand that over instead, or cancel it. ({name})")
+                    return _refuse(lines[i], say("The patient's order {order} uses up the limit: hand that over instead, or cancel it. ({schedule})", order=order, schedule=name))
                 until = min((d["day"] for d in counted if d["day"] >= since), default=today) + datetime.timedelta(days=days)
-                return _refuse(lines[i], plain(f"The patient has reached the limit for {name} until {until.isoformat()}.", 100))
+                return _refuse(lines[i], plain(say("The patient has reached the limit for {schedule} until {date}.", schedule=name, date=until.isoformat()), 100))
         if i not in recorded:                  # by line, never by item and quantity: two equal lines are two lines
             record_lines.append({"item": lines[i]["item"], "qty": qty[i], "rx": "", "schedules": r["schedules"]})
             recorded.add(i)
@@ -1089,6 +1091,7 @@ def summary(lines: list) -> str:
 # dose is typed over the line's *Dose* once the line is on.
 
 DOSE = "Dose"          # the line detail the dispensing label prints ({detail.Dose}); the shop makes it before installing
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 DOSE_DAYS = 400        # a prescription written longer ago than this is never read for a dose (a prescription's life)
 
 
@@ -1143,13 +1146,12 @@ def dose_answer(rx_headers: list, rx_items: list, item: str, instead_of: str = "
         return {"verdict": "allow"}
     name = plain(_text(rx.get("reference")) or rx["name"], 40)
     written = _date(rx.get("date_written"))
-    name_on = name + (f" of {written.day} {written.strftime('%b %Y')}" if written else "")
+    name_on = say("{rx} of {day} {month} {year}", rx=name, day=written.day, month=say(MONTHS[written.month - 1]), year=written.year) if written else name
     if len(words) > TEXT_MAX or plain(words) != words:
-        return {"verdict": "notice", "message": plain(f"The directions on {name} do not fit the line's {DOSE}. "
-                                                      "Type them on the line.")}
+        return {"verdict": "notice", "message": plain(say("The directions on {rx} do not fit the line's Dose. Type them on the line.", rx=name))}
     who = _text(rx.get("prescriber"))
-    lead = f"In place of {plain(instead_of, 40)}. " if instead_of else ""
-    return {"verdict": "notice", "message": plain(f"{lead}Directions from prescription {name_on}" + (f", {who}." if who else ".")),
+    lead = say("In place of {item}. ", item=plain(instead_of, 40)) if instead_of else ""
+    return {"verdict": "notice", "message": plain(lead + (say("Directions from prescription {rx}, {who}.", rx=name_on, who=who) if who else say("Directions from prescription {rx}.", rx=name_on))),
             "line_attributes": [{"name": DOSE, "value": words}]}
 
 
@@ -1212,6 +1214,7 @@ DRAFT, LISTED, ERASED = "Draft", "Listed", "Erased"
 LIST_MAX = 100        # patients one press lists (a desk action's own limit on the records it sends)
 MOVED = ("id_number", "birth_date", "authority", "consent_date", "consent_by")   # 0.1.1's Customer fields, <prefix>_<field>
 KEPT_NEWER = "Kept: a record dated {day} is inside the period"
+KEPT_UNDATED = "Kept: a record with no date is inside the period"
 KEPT_MOVED = "Kept: clear the five (moved) fields on the customer, then list them on a new erasure"
 ERASED_ROW = "Erased"
 # a delete through the API keeps a copy of each record in the Desk's Deleted Documents; the framework deletes its change
@@ -1266,7 +1269,7 @@ def press_context(body: dict, record_type: str) -> tuple[str, str, dict]:
 
 def message(body: str, level: str = "success", refresh: bool = False) -> dict:
     """A Desk button's answer: one message (title at most 60, body at most 280), the form reloaded when it changed."""
-    out = {"message": {"title": "Pharmacy counter", "body": plain(body, 280), "level": level}}
+    out = {"message": {"title": say("Pharmacy counter"), "body": plain(body, 280), "level": level}}
     if refresh:
         out["refresh"] = True
     return out

@@ -86,6 +86,8 @@ import oneshop  # noqa: E402
 import shops  # noqa: E402
 import substitutes  # noqa: E402
 import testcall  # noqa: E402
+import words  # noqa: E402
+from words import say  # noqa: E402
 
 KEPT_TTL = 60          # the shop's settings, schedules and item groups, kept a minute per shop
 WALK_INS_TTL = 150     # 1.4.0: its walk-in customers: the sweep reads them each minute, so a sale finds them read already
@@ -1037,15 +1039,14 @@ class Service:
     def list_due(self, shop, name) -> dict:
         rec, years, settings = self._erasure(shop, name)
         if not rec:
-            return rxrules.message("This erasure cannot be read. Reload the page.", "warning")
+            return rxrules.message(say("This erasure cannot be read. Reload the page."), "warning")
         if rec.get("status") == rxrules.ERASED:
-            return rxrules.message("This erasure is done. Make a new one for the patients due now.", "warning")
+            return rxrules.message(say("This erasure is done. Make a new one for the patients due now."), "warning")
         if any(r.get("outcome") for r in rec.get("patients") or []):   # its rows are the record of what was erased
-            return rxrules.message("This erasure has begun: press Erase these patients to finish it, or make a new one.",
+            return rxrules.message(say("This erasure has begun: press Erase these patients to finish it, or make a new one."),
                                    "warning")
         if not years:
-            return rxrules.message(f"Set Keep a patient's records for (years) in {self.dt('Settings')} first: the "
-                                   "longest period your pharmacy law sets.", "warning")
+            return rxrules.message(say("Set Keep a patient's records for (years) in Pharmacy counter settings first: the longest period your pharmacy law sets."), "warning")
         cut = rxrules.cut_off(rxrules.today_at(settings["hours"], self.now()), years)
         due, more = self.due_patients(shop, cut)
         rows = [{"customer": c, "last_record": d.isoformat(), "prescriptions": nrx, "dispensings": nd, "outcome": ""}
@@ -1054,32 +1055,33 @@ class Service:
                         {"status": rxrules.LISTED if rows else rxrules.DRAFT, "keep_years": years,
                          "cut_off": cut.isoformat(), "patients": rows})
         if not rows and more:
-            return rxrules.message(f"None of the {CANDIDATES_MAX} oldest patients is due: each has a record dated on or "
-                                   f"after {cut.isoformat()}.", "info", refresh=True)
+            return rxrules.message(say("None of the {n} oldest patients is due: each has a record dated on or after {date}.",
+                                       n=CANDIDATES_MAX, date=cut.isoformat()), "info", refresh=True)
         if not rows:
-            return rxrules.message(f"No patient is due: everyone has a record dated on or after {cut.isoformat()}.",
+            return rxrules.message(say("No patient is due: everyone has a record dated on or after {date}.", date=cut.isoformat()),
                                    "info", refresh=True)
-        words = f"{len(rows)} patient{'s' if len(rows) != 1 else ''} with no record since {cut.isoformat()}, listed here. "
-        words += ("Erase them, then make a new erasure for the rest. " if more else "")
-        return rxrules.message(words + "Check the list, then press Erase these patients.", refresh=True)
+        text = say("1 patient with no record since {date}, listed here. " if len(rows) == 1 else
+                   "{n} patients with no record since {date}, listed here. ", n=len(rows), date=cut.isoformat())
+        text += say("Erase them, then make a new erasure for the rest. ") if more else ""
+        return rxrules.message(text + say("Check the list, then press Erase these patients."), refresh=True)
 
     def erase(self, shop, name, user, inputs, started) -> dict:
         rec, years_now, settings = self._erasure(shop, name)
         if not rec:
-            return rxrules.message("This erasure cannot be read. Reload the page.", "warning")
+            return rxrules.message(say("This erasure cannot be read. Reload the page."), "warning")
         if rec.get("status") != rxrules.LISTED:
-            return rxrules.message("List the patients due first." if rec.get("status") != rxrules.ERASED
-                                   else "This erasure is done.", "warning")
+            return rxrules.message(say("List the patients due first.") if rec.get("status") != rxrules.ERASED
+                                   else say("This erasure is done."), "warning")
         reference = rxrules.plain(inputs.get("reference") or "", 140)
         if not reference:
-            return rxrules.message("Type your destruction record (the minutes, the inspector present).", "warning")
+            return rxrules.message(say("Type your destruction record (the minutes, the inspector present)."), "warning")
         # the period now in force, never shorter than the one the list was made under
         years = max(rxrules.keep_years_of(rec), years_now)
         cut = rxrules.cut_off(rxrules.today_at(settings["hours"], self.now()), years)
         rows = [dict(r) for r in rec.get("patients") or []]
         todo = [r for r in rows if not r.get("outcome")]
         stopped = 0
-        with ThreadPoolExecutor(max_workers=DELETES) as pool:
+        with ThreadPoolExecutor(max_workers=DELETES, initializer=words.speak, initargs=(words.spoken(),)) as pool:
             jobs = [pool.submit(self._erase_one, shop, row, cut, started) for row in todo]
             for job in jobs:
                 try:
@@ -1087,28 +1089,30 @@ class Service:
                         stopped = stopped or 1
                 except ShopUnreadable:
                     stopped = 2
-        done = sum(1 for r in todo if r.get("outcome") == rxrules.ERASED_ROW)
+        erased = words.every(rxrules.ERASED_ROW)            # an earlier press may have been in another language
+        done = sum(1 for r in todo if r.get("outcome") in erased)
         left = sum(1 for r in rows if not r.get("outcome"))
         values = {"patients": rows, "reference": reference, "erased_by": user,
                   "erased_at": datetime.datetime.fromtimestamp(self.now()).strftime("%Y-%m-%d %H:%M:%S"),
-                  "erased_count": sum(1 for r in rows if r.get("outcome") == rxrules.ERASED_ROW),
-                  "kept_count": sum(1 for r in rows if (r.get("outcome") or "").startswith("Kept"))}
+                  "erased_count": sum(1 for r in rows if r.get("outcome") in erased),
+                  "kept_count": sum(1 for r in rows if r.get("outcome") and r["outcome"] not in erased)}
         if not left:
             values["status"] = rxrules.ERASED
         try:
             self.api.update(shop["url"], shop["key"], self.dt("Erasure"), name, values, timeout=PRESS_READ)
         except ShopUnreadable:      # deletes made, the record not saved: the next press records them (each row re-read)
-            return rxrules.message(f"Erased {done} patient{'s' if done != 1 else ''}, but the erasure record could not be "
-                                   "saved: press Erase these patients again.", "warning", refresh=True)
-        words = f"Erased {done} patient{'s' if done != 1 else ''}."
+            return rxrules.message(say("Erased 1 patient, but the erasure record could not be saved: press Erase these patients again." if done == 1 else
+                                       "Erased {n} patients, but the erasure record could not be saved: press Erase these patients again.", n=done),
+                                   "warning", refresh=True)
+        text = say("Erased 1 patient." if done == 1 else "Erased {n} patients.", n=done)
         if values["kept_count"]:
-            words += f" {values['kept_count']} kept: each row says why."
+            text += " " + say("{n} kept: each row says why.", n=values["kept_count"])
         if stopped == 2:
-            return rxrules.message(words + f" iVendNext refused a read or a delete, so {left} wait: press Erase again.",
+            return rxrules.message(text + " " + say("iVendNext refused a read or a delete, so {n} wait: press Erase again.", n=left),
                                    "warning", refresh=True)
         if left:
-            return rxrules.message(words + f" {left} still to do: press Erase these patients again.", "info", refresh=True)
-        return rxrules.message(words + " This erasure is done. " + rxrules.COPIES_KEPT, refresh=True)
+            return rxrules.message(text + " " + say("{n} still to do: press Erase these patients again.", n=left), "info", refresh=True)
+        return rxrules.message(f"{text} {say('This erasure is done.')} {say(rxrules.COPIES_KEPT)}", refresh=True)
 
     def _erase_one(self, shop, row, cut, started):
         """One patient of an erasure: read again, keep (the reason on the row) or delete in order. ``None`` when the press
@@ -1126,17 +1130,16 @@ class Service:
                  for m in rxrules.MOVED]
         newest = rxrules.newest_of(*got.values()).get(c)
         if newest and newest >= cut:
-            row["outcome"] = rxrules.KEPT_NEWER.format(day=newest.isoformat() if newest != datetime.date.max
-                                                       else "with no date")
+            row["outcome"] = say(rxrules.KEPT_NEWER, day=newest.isoformat()) if newest != datetime.date.max else say(rxrules.KEPT_UNDATED)
             return row
         if any(rs for rs in moved):
-            row["outcome"] = rxrules.KEPT_MOVED
+            row["outcome"] = say(rxrules.KEPT_MOVED)
             return row
         for k, _col in self.KINDS:     # a dispensing names its prescription: dispensings, then prescriptions, then the patient
             for n in [r["name"] for r in got[k]]:
                 self.api.delete(shop["url"], shop["key"], self.dt(k), n)
         # an earlier press that stopped part-way already deleted some: keep the larger count, as listed
-        row.update({"outcome": rxrules.ERASED_ROW,
+        row.update({"outcome": say(rxrules.ERASED_ROW),
                     "prescriptions": max(row.get("prescriptions") or 0, len(got["Prescription"])),
                     "dispensings": max(row.get("dispensings") or 0, len(got["Dispensing"]))})
         return row
@@ -1153,12 +1156,13 @@ class Service:
         if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
             return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
-            name, user, inputs = rxrules.press_context(json.loads(raw), self.dt("Erasure"))
+            body = json.loads(raw)
+            words.listen(body)
+            name, user, inputs = rxrules.press_context(body, self.dt("Erasure"))
         except ValueError as e:
             return 400, {"error": str(e)}
         if not shop:
-            return 200, rxrules.message("The app has not been given its user's key yet: press Connect again on its "
-                                        "installed version.", "warning")
+            return 200, rxrules.message(say("The app has not been given its user's key yet: press Connect again on its installed version."), "warning")
         try:
             if route_key == "list_due":
                 return 200, self.list_due(shop, name)
@@ -1166,7 +1170,7 @@ class Service:
         except (ShopUnreadable, ValueError) as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60] if isinstance(e, ShopUnreadable) else ""}),
                   file=sys.stderr, flush=True)
-            return 200, rxrules.message("iVendNext could not be read, so nothing was changed. Try again.", "warning")
+            return 200, rxrules.message(say("iVendNext could not be read, so nothing was changed. Try again."), "warning")
 
     # ── 0.2.5: the dose, at the scan ─────────────────────────────────────────
 
@@ -1189,6 +1193,7 @@ class Service:
             return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             body = json.loads(raw)
+            words.listen(body)
             ctx = rxrules.scan_context(body) if route_key == "dose" else rxrules.select_context(body)
         except ValueError as e:
             return 400, {"error": str(e)}
@@ -1246,6 +1251,7 @@ class Service:
             return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             body = json.loads(raw)
+            words.listen(body)
             ctx = rxrules.sale_context(body) if point == "check" else rxrules.desk_context(body, self.prefix)
             if point == "check":        # nothing is filled on a return, so it is never answered there
                 ctx["fillable"] = path in FILLS and ctx["stage"] == "sale"

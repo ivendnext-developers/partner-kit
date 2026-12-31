@@ -36,7 +36,7 @@ What a partner usually changes:
 
 - **The market's schedules and their rules:** loaded as *PP RXC Drug Schedule* records, with no code.
 - **A rule:** a pharmacist's exception with a reason, a fixed price on medicine, an e-prescription link (`decide` in `rxrules.py`).
-- **The words the cashier reads:** `rxrules.py`.
+- **The words the cashier reads:** `rxrules.py`, and each in another language in `words.py`.
 - **Your service's address:** every `host.docker.internal` address in `manifest.json` is the sample's test address; write your service's address.
 - **The service's prefix:** `RXC_PREFIX`, in sync with the app's name.
 
@@ -103,6 +103,15 @@ The till rings a sale with no customer on it on the *Cash Customer* of the store
 When iVendNext cannot give the stores' list, the check still says what it knows: a walk-in customer a POS Profile names is refused, a line over its cap is refused, prescription medicine at the front still goes to the dispensary, and a sale that needs no name goes on. A line that needs a named customer is not judged (503), so the service's own down answer applies: the dispensary's and Desk's checks refuse it, the front's lets it through with a flag. HTTP 403 is one of these cases: the app's role has no right on Warehouse, or the site has not updated the app since manifest 0.4.0 gave it.
 
 ## Versions
+
+### 1.7.0
+
+With manifest 0.7.0.
+
+- **The app speaks Arabic.** Its records, help texts, buttons and sale details carry Arabic in the manifest (`translations`), and the service answers each check, scan and button in the language the till or Desk sends with the call (`lang`). A language with no words reads English, as before.
+- The sentences and their Arabic are in `words.py`. To add a language, add its map there and its entry in the manifest; `tests/test_words.py` fails while a sentence is missing.
+- What stays as it was typed or stored: a drug schedule's own name, the summary of a dispensing, and the wording printed on the dispensing label's layout, which is the retailer's to change.
+- No new right. Move the service first: it answers a site that has not updated as before. In a copy, take `words.py` (new; name it in app.json's `package`), `rxrules.py`, `service/`, `tests/`, `Dockerfile` and the manifest's `translations`. The `Dockerfile` now also copies `substitutes.py`, without which 1.6.0 did not start in a container.
 
 ### 1.6.0
 

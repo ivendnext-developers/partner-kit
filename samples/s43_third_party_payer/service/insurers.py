@@ -31,6 +31,7 @@ import urllib.parse
 from typing import NamedTuple
 
 import copay as C
+from words import say
 
 PRACTICE, SERVICE = "Practice insurer", "Service"       # the record's *Kind*, as the manifest has it
 ANSWER_MAX = 262144
@@ -76,7 +77,7 @@ class Practice:
     def ask(self, q, seconds):
         end, asked = str(q["member"]["number"] or "")[-2:], {l["line"]: l["payer_share_minor"] for l in q["lines"]}
         if end == "00":
-            return Refused("the cover of this member has ended")
+            return Refused(say("the cover of this member has ended"))
         if end == "03":
             return None
         if end == "02" and not (str(q["request"] or "").isdigit() and self.now() - int(q["request"]) >= 20):
@@ -84,7 +85,7 @@ class Practice:
         got = {line: Line(share, None, None) for line, share in asked.items()}
         if end == "01":
             last = list(got)[-1]
-            got[last] = Line(0, None, "it needs a letter from the doctor") if len(got) > 1 else Line(asked[last] // 2, None, "half of it is approved")
+            got[last] = Line(0, None, say("it needs a letter from the doctor")) if len(got) > 1 else Line(asked[last] // 2, None, say("half of it is approved"))
         return Approved(f"PRACTICE-{hashlib.sha256(q['sale'].encode()).hexdigest()[:8].upper()}-{q['ask']}", got)
 
     def cancel(self, **sent):
@@ -151,7 +152,7 @@ def read(got: dict | None, lines: list) -> Approved | Refused | Waiting | None:
     """The service's answer to ``ask``, or None unless all of it is in the contract: one line wrong, and none of it is used."""
     state = (got or {}).get("state")
     if state == "refused":
-        return Refused(words(got.get("sentence")) or NO_WORDS)
+        return Refused(words(got.get("sentence")) or say(NO_WORDS))
     if state == "waiting":
         request = got.get("request")
         return Waiting(request) if isinstance(request, str) and request == C.plain(request) else None

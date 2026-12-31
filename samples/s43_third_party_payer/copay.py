@@ -55,6 +55,8 @@ from __future__ import annotations
 import unicodedata
 from decimal import ROUND_DOWN, ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal
 
+from words import say
+
 CONTRACT = "payer/1"
 BEFORE_LIMIT, AFTER_LIMIT = "Before the limit", "After the limit"
 BEFORE_DISCOUNT, AFTER_DISCOUNT = "Before the discount", "After the discount"
@@ -136,8 +138,8 @@ def check_plan(plan: dict) -> list[str]:
 
 def _fit(code: str, **names) -> str:
     """A sentence of ``WORDS`` that fits the door's message whole: the plan's name is cut, never a number or the end."""
-    over = len(WORDS[code].format(**names)) - MESSAGE_MAX
-    return WORDS[code].format(**dict(names, plan=names["plan"][:-over - 1] + "…") if over > 0 else names)
+    over = len(say(WORDS[code], **names)) - MESSAGE_MAX
+    return say(WORDS[code], **(dict(names, plan=names["plan"][:-over - 1] + "…") if over > 0 else names))
 
 
 def _row_for(plan: dict, line: dict):
@@ -218,9 +220,9 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
     """
     today = request.get("date") or ""
     places = int(request.get("precision", 2))
-    payer_title = (payer or {}).get("title") or (plan or {}).get("payer") or "the payer"
-    names = {"customer": request.get("customer") or "The customer", "payer": payer_title,
-             "plan": (plan or {}).get("title") or (plan or {}).get("name") or "The plan",
+    payer_title = (payer or {}).get("title") or (plan or {}).get("payer") or say("the payer")
+    names = {"customer": request.get("customer") or say("The customer"), "payer": payer_title,
+             "plan": (plan or {}).get("title") or (plan or {}).get("name") or say("The plan"),
              "plan_list": (plan or {}).get("price_list") or ""}
     base = {"contract": CONTRACT, "sale_ref": request.get("sale_ref"), "payer": (plan or {}).get("payer"),
             "plan": (plan or {}).get("name"), "member": (member or {}).get("name"),
@@ -272,13 +274,13 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
             price = lp[line.get("line_id")] if line.get("line_id") in lp else lp.get(item)
             code = "not_on_list" if price is None else ("zero_on_list" if D(price) <= 0 else None)
             if code:                                    # off the plan's list: the customer's, on the same sale
-                res.update(reason=code, message=WORDS[code].format(item=item, **names))
+                res.update(reason=code, message=say(WORDS[code], item=item, **names))
                 out.append((res, net, ZERO, ZERO, ZERO))
                 continue
         covered = (row is not None and int(row.get("covered", 1) or 0)) or (every and (row is None or
                                                                             int(row.get("covered", 1) or 0)))
         if not covered or stock_qty <= 0 or net <= 0:   # a free line: the patient's (a negative line cannot be answered under payer/1)
-            res.update(reason="not_covered", message=WORDS["not_covered"].format(item=item, **names))
+            res.update(reason="not_covered", message=say(WORDS["not_covered"], item=item, **names))
             out.append((res, net, ZERO, ZERO, ZERO))
             continue
         max_qty = D((row or {}).get("max_qty"))     # over the whole sale: two lots, or two units, of an item are two lines
@@ -287,7 +289,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
         if max_qty > 0:
             res["qty_limit"] = str(max_qty)
             if cqty < stock_qty:
-                res.update(reason="over_limit", message=WORDS["over_limit"].format(item=item, limit=max_qty, **names))
+                res.update(reason="over_limit", message=say(WORDS["over_limit"], item=item, limit=max_qty, **names))
         own, wanted, free = own_percent(plan, row) / 100, cqty, ZERO
         had = held.setdefault(item, dict.fromkeys(("bought", "free", "used"), ZERO))
         left = max(most - had["used"], ZERO) if most > 0 else None
@@ -309,7 +311,7 @@ def coverage(request: dict, plan: dict | None, member: dict | None, customer_bar
                 res.update(reason="not_covered", message=res["why"])
         had["used"] += cqty
         if left is not None and cqty < wanted and (not unpaid or over or not left):      # none left to give: no promise of another
-            res["why"] = _fit("patient_limit", item=item, limit=f"{most.normalize():f}", days=f" in {days} days" if days > 0 else "", **names)
+            res["why"] = _fit("patient_limit", item=item, limit=f"{most.normalize():f}", days=say(" in {n} days", n=days) if days > 0 else "", **names)
             res.update(qty_limit=str(left), reason="over_limit", message=res["why"])
         res["free_qty"] = free
         n, g = net * cqty / stock_qty, gross * cqty / stock_qty
@@ -467,9 +469,9 @@ def door_coverage(context: dict, plan: dict | None, member: dict | None, custome
                 "payer_share_minor": minor(r["payer_share"]), "patient_share_minor": minor(r["patient_share"])}
 
     if minor(out["totals"]["payer_share"]) <= 0:
-        names = {"plan": (plan or {}).get("title") or (plan or {}).get("name") or "The plan"}
+        names = {"plan": (plan or {}).get("title") or (plan or {}).get("name") or say("The plan")}
         why = next((r["why"] for r in out["lines"] if r["why"]), None)      # a program: how many more to buy, or the most units reached
-        return {"answer": "no_cover", "code": "pays_nothing", "message": _message(why or WORDS["pays_nothing"].format(**names))}
+        return {"answer": "no_cover", "code": "pays_nothing", "message": _message(why or say(WORDS["pays_nothing"], **names))}
     rows = [line(r) for r in out["lines"]]
     pay = sum(r["payer_share_minor"] for r in rows)
     return dict(head, answer="cover", no_partial_refund=out["no_partial_refund"], lines=rows,
@@ -510,7 +512,7 @@ def approved(answer: dict, context: dict, approval: str, said: dict, payer: str)
                 r["covered_qty"] = min(qty, r["covered_qty"])
             if not share:
                 r.update(covered=False, covered_qty=0, reason="not_covered",
-                         message=plain(f"{payer} did not approve it: {sentence}." if sentence else f"{payer} did not approve it."))
+                         message=plain(say("{payer} did not approve it: {sentence}.", payer=payer, sentence=sentence) if sentence else say("{payer} did not approve it.", payer=payer)))
             elif sentence:
                 r.update(reason="over_limit", message=plain(f"{payer}: {sentence}."))
         room -= r["payer_share_minor"]
@@ -520,7 +522,7 @@ def approved(answer: dict, context: dict, approval: str, said: dict, payer: str)
         return {"answer": "no_cover", "code": "refused", "message": next(r["message"] for r in rows if r["line_id"] in said)}
     paid = {int(r["line_id"][1:]) for r in rows if r["payer_share_minor"]}
     freed = ",".join(f"L{i}={n.normalize():f}" for i, n in free_of(answer.get("code")).items() if i in paid)
-    return dict(answer, lines=rows, code=";".join(filter(None, [APPROVAL + approval, freed and FREE + freed])), message=plain(f"{payer} approved: {approval}."),
+    return dict(answer, lines=rows, code=";".join(filter(None, [APPROVAL + approval, freed and FREE + freed])), message=plain(say("{payer} approved: {approval}.", payer=payer, approval=approval)),
                 totals={"payer_share_minor": pay, "patient_share_minor": sum(r["patient_share_minor"] for r in rows), "total_minor": answer["totals"]["total_minor"]})
 
 
@@ -550,15 +552,15 @@ def return_split(claim_lines: list[dict], returned: list[dict], earlier: list[di
     back = {r["line_id"]: D(r["qty"]) for r in returned}
     unknown = [lid for lid in back if lid not in held]
     if unknown:
-        return {"answer": "refuse", "code": "unknown_line", "message": "A returned line is not on the sale.",
+        return {"answer": "refuse", "code": "unknown_line", "message": say("A returned line is not on the sale."),
                 "lines": []}
     over = [lid for lid, q in back.items() if q > held[lid]]
     if over:
-        return {"answer": "refuse", "code": "over_return", "message": "More is returned than the sale still holds.",
+        return {"answer": "refuse", "code": "over_return", "message": say("More is returned than the sale still holds."),
                 "lines": []}
     shared = {c["line_id"]: D(c["qty"]) for c in claim_lines if D(c["payer_share"]) != 0}
     if no_partial_refund and set(back) & set(shared) and any(back.get(lid, ZERO) != q for lid, q in shared.items()):
-        return {"answer": "refuse", "code": "partial_return", "message": WORDS["partial_return"].format(payer="the payer"),
+        return {"answer": "refuse", "code": "partial_return", "message": say(WORDS["partial_return"], payer=say("the payer")),
                 "lines": []}
     lines, pay_back, pat_back = [], ZERO, ZERO
     for c in claim_lines:

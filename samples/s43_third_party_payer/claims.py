@@ -30,6 +30,7 @@ from datetime import date
 from decimal import Decimal
 
 from copay import D, ZERO, give_back
+from words import say
 
 META = ("owner", "creation", "modified", "modified_by", "docstatus", "idx", "parent", "parentfield", "parenttype",
         "doctype")
@@ -113,7 +114,7 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
     }
     missing = what_is_missing(claim, payer)
     claim["status"] = INCOMPLETE if missing else READY
-    gone = [] if member else [f"no plan member when the claim was made (its number ended in {sale.get('member_label') or '?'})"]
+    gone = [] if member else [say("no plan member when the claim was made (its number ended in {label})", label=sale.get("member_label") or "?")]
     claim["incomplete_reason"] = "; ".join(missing + gone)      # said on a Ready claim too: its payer may ask whose it is
     return claim
 
@@ -133,18 +134,18 @@ def what_is_missing(claim: dict, payer: dict) -> list[str]:
     """What the claim's payer needs that the claim does not carry, in words."""
     miss = []
     if int(payer.get("needs_member_number") or 0) and not claim.get("member_number"):
-        miss.append("the member number")
+        miss.append(say("the member number"))
     if int(payer.get("needs_card_serial") or 0) and not claim.get("card_serial"):
-        miss.append("the card serial number")
+        miss.append(say("the card serial number"))
     if int(payer.get("needs_prescription") or 0) and not claim.get("prescription"):
-        miss.append("the prescription")
+        miss.append(say("the prescription"))
     for l in claim.get("lines") or []:
         if int(payer.get("needs_gtin") or 0) and not l.get("gtin"):
-            miss.append(f"the GTIN of line {line_no(l)} ({l['item_code']})")
+            miss.append(say("the GTIN of line {line} ({item})", line=line_no(l), item=l["item_code"]))
         if int(payer.get("needs_dose_frequency") or 0) and not (l.get("dose") and l.get("frequency")):
-            miss.append(f"the dose and frequency of line {line_no(l)} ({l['item_code']})")
+            miss.append(say("the dose and frequency of line {line} ({item})", line=line_no(l), item=l["item_code"]))
     if not claim.get("lines"):
-        miss.append("a line the payer pays part of")
+        miss.append(say("a line the payer pays part of"))
     return miss
 
 
@@ -171,18 +172,18 @@ def move(claim: dict, to: str, **why) -> dict:
     if to not in STATUSES:
         raise ValueError(f"'{to}' is not a claim status.")
     if to not in FLOW[claim["status"]]:
-        raise ValueError(f"A claim that is {claim['status']} cannot become {to}.")
+        raise ValueError(say("A claim that is {status} cannot become {to}.", status=say(claim["status"]), to=say(to)))
     if to == REJECTED and not why.get("reason"):
-        raise ValueError("A rejected claim keeps the payer's reason.")
+        raise ValueError(say("A rejected claim keeps the payer's reason."))
     if to == READY and claim.get("lines") and D(claim.get("payer_share")) <= 0:
-        raise ValueError("Nothing is left to claim: all of it came back.")
+        raise ValueError(say("Nothing is left to claim: all of it came back."))
     if to == READY and what_is_missing(claim, why.get("payer") or {}):
-        raise ValueError("The claim still lacks: " + "; ".join(what_is_missing(claim, why["payer"])) + ".")
+        raise ValueError(say("The claim still lacks: {missing}.", missing="; ".join(what_is_missing(claim, why["payer"]))))
     if to == BILLED:
         due = D(claim["payer_share"]) - D(claim.get("received"))
         if due <= 0:
-            raise ValueError("Nothing is left to bill back to the patient." + (
-                " Press Settle as it stands to close the claim." if claim["status"] == SHORT else ""))
+            raise ValueError(say("Nothing is left to bill back to the patient.") + (
+                say(" Press Settle as it stands to close the claim.") if claim["status"] == SHORT else ""))
         claim["billed_back"] = str(due)
     if to == REJECTED:
         claim["rejection_reason"] = why["reason"]
@@ -316,7 +317,7 @@ def count(claim: dict, remittance: str, lines: list[dict]) -> str | None:
 def standing(claim: dict) -> str:
     """A claim's status in a remittance line's words, for a line whose claim counted it before."""
     due = D(claim["payer_share"]) - D(claim.get("received"))
-    return f"{SHORT} (still {money(due)} due)" if claim["status"] == SHORT else claim["status"]
+    return say("{status} (still {due} due)", status=say(SHORT), due=money(due)) if claim["status"] == SHORT else say(claim["status"])
 
 
 def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None) -> str:
@@ -326,14 +327,14 @@ def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None)
     due = D(claim["payer_share"]) - D(claim["received"])
     to = REJECTED if rejected and D(paid) == 0 else (PAID if due <= 0 else SHORT)
     if to == claim["status"] == SHORT:
-        return f"{SHORT} (still {money(due)} due)"
+        return say("{status} (still {due} due)", status=say(SHORT), due=money(due))
     try:
-        move(claim, to, reason=reason or "rejected by the payer")
+        move(claim, to, reason=reason or say("rejected by the payer"))
     except ValueError:
-        return f"{to} recorded on a claim that is {claim['status']}: check it"
+        return say("{to} recorded on a claim that is {status}: check it", to=say(to), status=say(claim["status"]))
     if to == REJECTED and D(claim["payer_share"]) <= 0 and not D(claim["received"]):      # all of it came back meanwhile
         claim["status"] = to = RETURNED
-    return to + (" (paid more than was due)" if due < 0 else "")
+    return say(to) + (say(" (paid more than was due)") if due < 0 else "")
 
 
 REPORT_COLUMNS = ("month", "patients", "units", "free_units", "amount")

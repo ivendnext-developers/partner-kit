@@ -5,7 +5,7 @@ A third-party payer pays part of a sale for the customer. An insurer pays part o
 **The door:** the payer extension point (`payer/1`), in the POS app ([the payer page](../contracts/pages/payer.md)).
 The page is the contract; this recipe is the order to build it in.
 
-**Reference implementation:** [`samples/s43_third_party_payer/`](../samples/s43_third_party_payer/README.md), *Third-party payer* 0.9.0. It has:
+**Reference implementation:** [`samples/s43_third_party_payer/`](../samples/s43_third_party_payer/README.md), *Third-party payer* 0.10.0. It has:
 
 - the payer service on the door, with both calls answered in the shipped contract: whole minor units, the stored fields' names, and a subscription with no clearing mode;
 - the records;

@@ -1917,6 +1917,18 @@ class CountedOnce(Base):
     def match(self, name):
         return self.call("/icp/press/remit", press("PP ICP Remittance", name), "remit")[1]["message"]["body"]
 
+    def test_a_line_that_names_no_claim_is_told_apart_whoever_matched_it(self):
+        rem = self.remit("REM-1", ("NOPE", 60))
+        body = press("PP ICP Remittance", "REM-1")
+        body["context"]["lang"] = "ar"
+        for _ in range(2):
+            said = self.call("/icp/press/remit", body, "remit")[1]["message"]["body"]
+            self.assertRegex(said, "[\u0600-\u06ff]")
+        self.assertIn(app.words.AR[" 1 line names no claim of this payer: correct, save and press Match again."], said)
+        self.assertEqual(rem["lines"][0]["result"], app.words.AR["Unmatched"])
+        self.assertEqual(self.svc.seen(self.svc.shop, "GEN-NOPE"), {})         # no payment of anybody's
+        self.assertIn("1 line names no claim", self.match("REM-1"))
+
     def claim(self, n="A"):
         return self.shop.find("PP ICP Claim", f"GEN-{n}")
 
