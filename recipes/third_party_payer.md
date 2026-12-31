@@ -5,14 +5,15 @@ A third-party payer pays part of a sale for the customer. An insurer pays part o
 **The door:** the payer extension point (`payer/1`), in the POS app ([the payer page](../contracts/pages/payer.md)).
 The page is the contract; this recipe is the order to build it in.
 
-**Reference implementation:** [`samples/s43_third_party_payer/`](../samples/s43_third_party_payer/README.md), *Third-party payer* 0.2.0. It has:
+**Reference implementation:** [`samples/s43_third_party_payer/`](../samples/s43_third_party_payer/README.md), *Third-party payer* 0.9.0. It has:
 
 - the payer service on the door, with both calls answered in the shipped contract: whole minor units, the stored fields' names, and a subscription with no clearing mode;
 - the records;
 - the claims, built from booked payer sales;
-- the claims file, the remittance match and *Bill to the customer*.
+- the claims file, in each payer's own columns, the remittance match and *Bill to the customer*;
+- a question to the insurer at the till, for a plan that names an insurer link ([Write your insurer's link](insurer_link.md)).
 
-**When to use it.** Use it when a third party pays part of a sale and the retailer must claim it. Use it also when someone must write one payer's link (an insurer's claims platform) for a market. For a payer that pays the whole sale on account, use the till's *On Account* tender instead: there is nothing to split.
+**When to use it.** Use it when a third party pays part of a sale and the retailer must claim it. To ask an insurer for its approval while the patient waits, write that insurer's link: [one page](insurer_link.md). For a payer that pays the whole sale on account, use the till's *On Account* tender instead: there is nothing to split.
 
 **Who needs a licence** for *Third-party payer*: the app itself needs none. Its people: cashiers need no licence beyond their till; a Desk user for everyone else who uses it. [Which licence is which](partner_page.md#who-needs-a-limited-user-licence).
 
@@ -88,6 +89,8 @@ The page is the contract; this recipe is the order to build it in.
    - When you cut your share to such a limit, say why in the cover's `message`. The till keeps it on the sale's payer record; no screen shows it yet.
    - **A field your update adds to a record type** is refused (417, `exc_type` *DataError*) by a site that has not taken the update. Read it apart from the other fields, and take that one answer as *not set* (`allowance`, `NoSuchField`). Tell it by `exc_type`, never by the message, which is in the site's language.
    - With `no_partial_refund`, from POS build 2.1.0.749, the till returns only the lines you paid a share of together and whole. The line off the list comes back separately. (Before that build, a return took it back too.)
+   - **Ask the insurer inside the call** (`service/app.py`, `approve`). The till waits five seconds, and your own reads come out of them, so give the insurer what is left and answer *no cover* when it says nothing. Write down that you asked before you ask: an answer lost on the way may still be an approval that someone must cancel. Use an approval again while the lines, the member and the prescription stay the same, since the till asks at every change and again at **Pay** after ten minutes.
+   - **Nothing tells your service that a sale was never finished.** The feed names booked, canceled and returned sales only. Look on a timer for approvals with no booked sale (`tell`). Wait well over ten minutes, because the till may still book on an answer that old, and mark the approval as closing before you cancel it, so that the till cannot use it meanwhile.
    - The door refuses an answer that breaks any of these rules, whole, and treats it as a service that is down.
 6. **Make claims from the feed** (`claims.py`). The door books your share as a payment row on the retailer's clearing mode. In the same transaction, it books a journal that moves the share to `payer_customer`. The sale's payer record stores your answer and each line's shares (payer page §4b). For each booked sale that the feed names, read the POS Invoice (never the posted Sales Invoice, which may merge several sales). Then read the `Retail Payer Record` it names in `custom_mpos_payer_record`, with your integration user, and make its claim. Ask for the sale's fields by name (`service/app.py`, `sale`), its items in one list read and its line details in another: reading the whole record also takes the customer's phone, e-mail and address off the site.
 
@@ -99,17 +102,17 @@ The page is the contract; this recipe is the order to build it in.
    reduce the claim's lines by each record line's `back`, once.
 8. **Bill a rejected claim** back to the customer. Before you work out the amount, read the claim's remittance lines as they are saved and the sale's returns as they are booked (`service/app.py`, `as_it_stands`): a clerk corrects a line and goes straight to the claim, and goods come back after the last *Build claims*. When something changed, bill nothing and say what to press first. Then call `/api/method/ivendnext_mpos.api.v1.payer_bill_back` (`sale`, `claim_ref`, `amount` in the company's currency, `reason`). Call it as a user who has `bill_back_role`, or the retailer's accounts role. It answers `{"journal": …}`. The same sale, claim, reason and amount answer the same journal. iVendNext bills a till sale back only once the sale is posted (at the day's close, where the retailer posts then). The customer then owes it, and the till's *Take a payment* lists that invoice for them.
 9. **File and follow:**
-   - the claims file: one row for each claim line. Each claim is named by its sale's number, and each line by its position on the sale, with the line's dose and frequency from the till's line details *Dose* and *Frequency* where the store has them;
+   - the claims file: one row for each claim line. Each claim is named by its sale's number, and each line by its position on the sale, with the line's dose and frequency from the till's line details *Dose* and *Frequency* where the store has them. A payer that wants its own columns has them as rows on its *Payer* record (`claims.py`, `SHOWS`). Keep the names of a file's claims beside it: a payer's own columns may not say which sale a row is;
    - the remittance, matched line by line (paid, short paid, rejected, unmatched). The clerk types or scans the sale's number in the line's *Claim* box and picks the claim. Desk's search skips a *Dynamic Link* (a plain *Link* it reads), so the manifest shows the claim's *Sale* as text (`property_setters`: `fieldtype`, *Read Only*; both types are stored alike). Count each remittance once on a claim: keep what it paid on the claim, in the same save as what the claim has received (`claims.py`, `count`), because a clerk presses **Match** again after a slow press or a corrected line;
    - the marking of a file's claims as sent, which a slow store can cut off: the next press finds the claims the last file already holds, marks them and makes no second file of them (`service/app.py`, `make_file`);
    - a claim's moves, refused in words when its flow does not allow them.
-10. **Write a payer's link** (a partner's work, for each market): read the same claims, and send them in the payer's
+10. **Send claims through a payer's link** (a partner's work, for each market), where the payer takes no file: read the same claims, and send them in the payer's
    format (NPHIES' FHIR, eClaimLink, Shafafiya, NHIA's form). The payer's data set says what a claim needs (GTIN,
    dose and frequency, member number, card serial).
 
 ## Limits
 
-- **One payer per sale.** The door carries no deductible or limit across sales; your service counts one (step 5; the sample counts a calendar month, and units over a customer's purchases). There is no price negotiated for each member, and no pre-authorization round trip.
+- **One payer per sale.** The door carries no deductible or limit across sales; your service counts one (step 5; the sample counts a calendar month, and units over a customer's purchases). There is no price negotiated for each member. An approval that takes longer than the till waits is asked for again by the cashier.
 - **Never offline**: the till does not offer a payer offline, never queues a sale with a payer, and takes its return online only.
 - **A charge on the whole sale.** If a sale's total carries a charge that no line carries (such as a service mode's charge), the till never asks the payer about it: it tells the cashier to take the charge off. An item's surcharge counts on its line.
 - **A slow or failed answer is no cover:** the customer can pay it all, or hold the sale. The till never books your share on a guess.

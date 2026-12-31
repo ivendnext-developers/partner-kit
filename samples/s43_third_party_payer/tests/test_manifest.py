@@ -41,7 +41,7 @@ class ManifestTest(unittest.TestCase):
         for s in subs.values():
             self.assertEqual(app.ROUTES[s["endpoint_url"].split("8142", 1)[1]][0], s["key"])
             self.assertIn(s["endpoint_url"], MANIFEST["allowed_urls"])
-        self.assertEqual(MANIFEST["version"], "0.8.0")
+        self.assertEqual(MANIFEST["version"], "0.9.0")
         self.assertEqual(next(t["words"] for t in MANIFEST["translations"] if t["language"] == "en")[P], MANIFEST["title"])   # the menu's heading
 
     def test_the_payer_service_carries_only_settings_the_door_takes_and_never_a_clearing_mode(self):
@@ -55,7 +55,7 @@ class ManifestTest(unittest.TestCase):
                          (f"{P} Claim", "form", [f"{P} Claims Clerk"]))
 
     def test_members_and_claims_are_never_a_till_roles(self):
-        for dt in (f"{P} Member", f"{P} Claim", f"{P} Claim Batch", f"{P} Remittance", f"{P} Sponsor Report"):
+        for dt in (f"{P} Member", f"{P} Claim", f"{P} Claim Batch", f"{P} Remittance", f"{P} Sponsor Report", f"{P} Approval"):
             self.assertEqual(roles(dt), {"System Manager", f"{P} Claims Clerk", f"{P} Integration"}, dt)
 
     def test_the_role_rights_are_the_services_reads_and_the_clerks_customer_list(self):
@@ -150,6 +150,24 @@ class ManifestTest(unittest.TestCase):
         self.assertLessEqual(set(app.CLAIM_FIELDS) - {"name", "creation", "modified"}, fields(f"{P} Claim"))
         self.assertLessEqual(set(app.WRITTEN) | {"billed_back", "incomplete_reason"}, set(app.CLAIM_FIELDS))
         self.assertLessEqual(set(app.REMIT_FIELDS) - {"name", "creation"}, fields(f"{P} Remittance"))
+
+    def test_a_plans_insurer_link_and_a_payers_own_columns(self):
+        """Off until filled; the link's key is read by the administrator and the service alone; the words of each list are the code's own."""
+        import claims
+        import insurers
+        f = {dt: {x["fieldname"]: x for x in DT[f"{P} {dt}"]["fields"]} for dt in ("Plan", "Payer", "File Column", "Insurer Link", "Approval", "Claim Batch", "Claim")}
+        self.assertEqual((f["Plan"]["link"]["options"], f["Plan"]["link"].get("reqd"), f["Payer"]["file_columns"].get("reqd")), (f"{P} Insurer Link", None, None))
+        self.assertEqual(roles(f"{P} Insurer Link"), {"System Manager", f"{P} Integration"})
+        self.assertEqual(f["Insurer Link"]["kind"]["options"].split("\n"), [insurers.PRACTICE, insurers.SERVICE])
+        self.assertEqual(f["Insurer Link"]["kind"]["set_only_once"], 1)          # a real insurer is never left on a practice one, or the other way
+        self.assertEqual(f["File Column"]["shows"]["options"].split("\n"), list(claims.SHOWS))
+        self.assertEqual((f["Payer"]["date_format"]["options"].split("\n"), f["Payer"]["date_format"]["default"]), (list(claims.DATES), "YYYY-MM-DD"))
+        self.assertEqual(tuple(f["Approval"]["status"]["options"].split("\n")), app.APPROVAL_STATUSES)
+        self.assertLessEqual(set(app.APPROVAL_FIELDS) - {"name", "modified"}, set(f["Approval"]))
+        self.assertLessEqual({"claim_ref", "payer", "plan", "customer", "said", "sale", "sale_doctype"}, set(f["Approval"]))
+        self.assertLessEqual(set(app.LINK_FIELDS) - {"name"}, set(f["Insurer Link"]))
+        self.assertEqual((DT[f"{P} Approval"]["autoname"], "held" in f["Claim Batch"], "approval" in f["Claim"]), ("field:claim_ref", True, True))
+        self.assertIn("On a plan that asks its insurer, each press of Payer also sends", MANIFEST["description"])
 
     def test_the_allowance_is_on_the_plan_and_off_until_filled(self):
         f = next(f for f in DT[f"{P} Plan"]["fields"] if f["fieldname"] == "allowance")

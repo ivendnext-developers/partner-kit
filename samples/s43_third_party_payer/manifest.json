@@ -3,9 +3,9 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.8.0",
+ "version": "0.9.0",
  "publisher": "Partner Programme sample",
- "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. On a plan with a patient program, it also reads that customer's sales of the items on the sale, with a payer or none: their numbers, dates, quantities and amounts, and the answer it gave on this plan. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
+ "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. On a plan with a patient program, it also reads that customer's sales of the items on the sale, with a payer or none: their numbers, dates, quantities and amounts, and the answer it gave on this plan. On a plan that asks its insurer, each press of Payer also sends the service on that plan's insurer link the member's number, card number and policy number, the prescription, the store, and the items, GTINs, quantities and amounts of the lines the plan covers, and later says which of those sales were canceled, never finished or returned. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
   "https://host.docker.internal:8142/icp/payer",
   "https://host.docker.internal:8142/icp/press/claims",
@@ -17,6 +17,35 @@
   "https://host.docker.internal:8142/icp/press/report"
  ],
  "doctypes": [
+  {
+   "name": "PP ICP File Column",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "shows",
+     "fieldtype": "Select",
+     "label": "Shows",
+     "options": "Sale number\nSale date\nStore\nCustomer\nPlan\nMember number\nCard serial number\nPolicy number\nPrescription\nPrescriber\nPrescriber licence\nApproval number\nLine\nItem\nGTIN\nQty\nUnit\nDose\nFrequency\nAmount\nPayer share\nCustomer share\nThe same text on every row",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "heading",
+     "fieldtype": "Data",
+     "label": "Heading",
+     "in_list_view": 1,
+     "description": "The column's name in the file. Empty: what it shows."
+    },
+    {
+     "fieldname": "text",
+     "fieldtype": "Data",
+     "label": "Text",
+     "in_list_view": 1,
+     "description": "For The same text on every row: such as the number the payer knows you by."
+    }
+   ],
+   "permissions": []
+  },
   {
    "name": "PP ICP Payer",
    "autoname": "field:code",
@@ -82,7 +111,7 @@
      "label": "Claims sent as",
      "options": "File",
      "default": "File",
-     "description": "The standard version makes a claims file. A payer's own link (NHIF/SHA, NPHIES, eClaimLink, Shafafiya, NHIA) is a partner's app."
+     "description": "A claims file, in the payer's own columns if you fill them in below. A payer that takes claims through a link of its own is a partner's app."
     },
     {
      "fieldname": "needs_sec",
@@ -120,6 +149,26 @@
      "fieldtype": "Check",
      "label": "Each line's dose and frequency",
      "description": "Abu Dhabi's Shafafiya asks for both on every line."
+    },
+    {
+     "fieldname": "file_sec",
+     "fieldtype": "Section Break",
+     "label": "The claims file",
+     "description": "Fill this in when the payer wants its own columns. With no row here, the file has the standard ones."
+    },
+    {
+     "fieldname": "date_format",
+     "fieldtype": "Select",
+     "label": "Dates in the file",
+     "options": "YYYY-MM-DD\nDD/MM/YYYY\nMM/DD/YYYY\nDD-MM-YYYY\nDD.MM.YYYY\nYYYYMMDD",
+     "default": "YYYY-MM-DD"
+    },
+    {
+     "fieldname": "file_columns",
+     "fieldtype": "Table",
+     "label": "Columns of the claims file",
+     "options": "PP ICP File Column",
+     "description": "In the order the payer wants them."
     },
     {
      "fieldname": "notes_sec",
@@ -295,6 +344,72 @@
    ]
   },
   {
+   "name": "PP ICP Insurer Link",
+   "autoname": "field:title",
+   "title_field": "title",
+   "description": "How an insurer is asked at the till: the address and key of the service that asks it. Name the link on each plan it answers for.",
+   "fields": [
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Kind",
+     "options": "Practice insurer\nService",
+     "reqd": 1,
+     "set_only_once": 1,
+     "in_list_view": 1,
+     "description": "Practice insurer asks nobody: it is for a trial. The kind cannot change once it is saved."
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "address",
+     "fieldtype": "Data",
+     "label": "Address",
+     "depends_on": "eval:doc.kind=='Service'",
+     "mandatory_depends_on": "eval:doc.kind=='Service'",
+     "description": "From the partner who runs the service, starting with https://"
+    },
+    {
+     "fieldname": "service_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "depends_on": "eval:doc.kind=='Service'",
+     "mandatory_depends_on": "eval:doc.kind=='Service'",
+     "description": "From the same partner. Only an administrator and this app can read it."
+    },
+    {
+     "fieldname": "insurer_code",
+     "fieldtype": "Data",
+     "label": "Insurer code",
+     "depends_on": "eval:doc.kind=='Service'",
+     "description": "How the service names this insurer, if it serves more than one."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1
+    },
+    {
+     "role": "PP ICP Integration",
+     "read": 1
+    }
+   ]
+  },
+  {
    "name": "PP ICP Plan",
    "autoname": "field:title",
    "title_field": "title",
@@ -342,6 +457,13 @@
      "label": "Price list",
      "options": "Price List",
      "description": "When set, a sale on this plan is priced on it. An item it does not carry, or carries at zero, the plan does not pay: the customer pays it in full on the same sale."
+    },
+    {
+     "fieldname": "link",
+     "fieldtype": "Link",
+     "label": "Ask the insurer through",
+     "options": "PP ICP Insurer Link",
+     "description": "Empty: the rules on this plan decide what the payer pays. When set, each press of Payer also asks the insurer, and what the insurer approves is what it pays."
     },
     {
      "fieldname": "covers",
@@ -494,6 +616,180 @@
      "read": 1,
      "write": 0,
      "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP ICP Approval",
+   "autoname": "field:claim_ref",
+   "title_field": "customer",
+   "search_fields": "approval_number,customer,sale",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "description": "What an insurer said of one sale when it was asked at the till, and whether it was told of a cancel or a return.",
+   "fields": [
+    {
+     "fieldname": "claim_ref",
+     "fieldtype": "Data",
+     "label": "Claim reference",
+     "reqd": 1,
+     "unique": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Asking\nWaiting\nApproved\nRefused\nUsed\nTo close\nClosed",
+     "in_list_view": 1,
+     "description": "Used: its sale is booked. To close: the sale was cancelled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "approval_number",
+     "fieldtype": "Data",
+     "label": "Approval number",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "said",
+     "fieldtype": "Small Text",
+     "label": "What the insurer said",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "payer",
+     "fieldtype": "Link",
+     "label": "Payer",
+     "options": "PP ICP Payer",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "plan",
+     "fieldtype": "Link",
+     "label": "Plan",
+     "options": "PP ICP Plan",
+     "read_only": 1
+    },
+    {
+     "fieldname": "link",
+     "fieldtype": "Link",
+     "label": "Asked through",
+     "options": "PP ICP Insurer Link",
+     "read_only": 1
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale_doctype",
+     "fieldtype": "Data",
+     "label": "Sale type",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "read_only": 1
+    },
+    {
+     "fieldname": "told",
+     "fieldtype": "Small Text",
+     "label": "Returns the insurer was told of",
+     "read_only": 1
+    },
+    {
+     "fieldname": "request",
+     "fieldtype": "Data",
+     "label": "Request",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "ask",
+     "fieldtype": "Int",
+     "label": "Times asked",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "basis",
+     "fieldtype": "Data",
+     "label": "Asked about",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked_at",
+     "fieldtype": "Int",
+     "label": "Asked at",
+     "hidden": 1,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "digits",
+     "fieldtype": "Int",
+     "label": "Currency places",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "answer",
+     "fieldtype": "Long Text",
+     "label": "Shares",
+     "hidden": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Claims Clerk",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
      "delete": 0,
      "report": 0,
      "export": 0,
@@ -757,6 +1053,13 @@
      "label": "The file (CSV)",
      "read_only": 1,
      "description": "The file to send to the payer. Download it from this batch's attachments, or copy it from here."
+    },
+    {
+     "fieldname": "held",
+     "fieldtype": "Long Text",
+     "label": "Claims in it",
+     "hidden": 1,
+     "read_only": 1
     }
    ],
    "permissions": [
@@ -996,6 +1299,13 @@
      "fieldname": "policy_number",
      "fieldtype": "Data",
      "label": "Policy number"
+    },
+    {
+     "fieldname": "approval",
+     "fieldtype": "Data",
+     "label": "Approval number",
+     "description": "The insurer's own, when the plan asks it at the till.",
+     "read_only": 1
     },
     {
      "fieldname": "cb2",
@@ -1303,6 +1613,18 @@
    "property": "allow_import",
    "property_type": "Check",
    "value": "1"
+  },
+  {
+   "doc_type": "PP ICP Insurer Link",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/insurer_link.html"
+  },
+  {
+   "doc_type": "PP ICP Approval",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
   },
   {
    "doc_type": "PP ICP Claim Batch",
@@ -1680,7 +2002,10 @@
     "PP ICP Claims Clerk": "Claims clerk",
     "PP ICP Member Import": "Plan member import",
     "PP ICP": "Third-party payer",
-    "PP ICP Sponsor Report": "Sponsor report"
+    "PP ICP Sponsor Report": "Sponsor report",
+    "PP ICP File Column": "Claims file column",
+    "PP ICP Insurer Link": "Insurer link",
+    "PP ICP Approval": "Approval"
    }
   }
  ]

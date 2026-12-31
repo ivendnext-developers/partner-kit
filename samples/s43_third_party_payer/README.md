@@ -23,6 +23,7 @@ What a partner usually changes:
 - the payers, plans and formularies: the data set files in `datasets/` (`generic_insurer.json`, `corporate_account.json`, `patient_program.json`); `python3 samples/s43_third_party_payer/dataset.py records datasets/generic_insurer.json` lists the records a set makes;
 - how a sale is split: `copay.py`;
 - how claims are made, filed and matched: `claims.py` and `service/app.py`;
+- how one insurer is asked at the till: a service of your own, from `standin/insurer_service.py` ([Write your insurer's link](../../recipes/insurer_link.md));
 - the service's address: `allowed_urls` and the payer service's endpoint in `manifest.json` name the sample's test address; write your service's address there.
 
 More: the [recipe](../../recipes/third_party_payer.md).
@@ -94,6 +95,17 @@ An example: a local medicine of 300.00 at 10%, an imported one of 200.00 at 40%,
 - Two sales open at once for one customer can both be given the same free unit, as with the allowance.
 - A sale the payer pays whole is one payment. If the till says *Split. Add at least two parts*, add cash, leave it at 0, and press **Complete**: the till leaves it out (a card at 0 it asks to charge).
 
+**Ask the insurer at the till:** a plan that names an **Insurer link** in *Ask the insurer through* asks the insurer at each press of **Payer**. What the insurer approves of each line is what it pays, in place of the plan's own rules, which only work out what is asked for. The cashier reads the insurer's reason for a medicine it does not pay, and for a refusal. When the insurer says nothing in time there is no cover, in the till's own words.
+
+- **A partner writes the link** for each insurer, on [one page](../../recipes/insurer_link.md). To try it with nobody, choose the *Kind* **Practice insurer**: a member number that ends in 00 is refused, 01 is approved in part, 02 takes 20 seconds, 03 does not answer, and any other is approved.
+- **One approval for one sale.** The till asks again when the basket changes, and at **Pay** after ten minutes. While the lines, the member and the prescription stay the same, the approval is used again; when they change, a new one replaces it.
+- **The insurer is told, with nobody pressing anything.** Every 15 minutes the service looks at the approvals. One whose sale was not finished within an hour of the last time the till asked is canceled, as is one whose sale was canceled; one that the insurer is still deciding has a day. Each return is told once. *Approvals* in Desk shows each one: *Used* is a booked sale, *Closed* is one that the insurer knows is not used, and *To close* is one that it has not answered about yet.
+- **The approval number** is kept with the sale (in the payer's answer on its Retail Payer Record), on its claim, and in the claims file where the payer's columns show it.
+- **What leaves the store** for a plan with a link: the member's number, card number and policy number, the prescription that the payer service's settings send, the store, and the items, GTINs, quantities and amounts of the lines the plan covers. A plan with no link sends nothing to anybody.
+- A sale approved and then left on hold for more than an hour is asked about again when the cashier takes it up.
+
+**A payer's own columns in the claims file:** on the *Payer*, *Columns of the claims file* takes one row for each column, in the payer's order: what it *Shows*, the *Heading* the payer wants, and for *The same text on every row* the text (such as the number the payer knows you by). *Dates in the file* sets how a date is written. With no row, the file is the standard one. A file still holds 300 claims at most; the answer says when more are ready.
+
 **The sponsor's report:** **Make a sponsor report** on a plan makes a *Sponsor report*: a row for each of the last twelve months with how many patients, units and free units and the payer's amount, less what came back, as a CSV. It counts the plan's claims, so press **Build claims** first; packs that the patient paid in full are on no claim and not in it, nor is a claim that the payer refused or that was billed to the customer. A sale canceled after its claim was made drops out once **Make the claims file** has been pressed. Units are in the item's stock unit; a claim made before 0.8.0 has none kept, and counts its quantity as sold (a box as 1). It names no patient. Tick *The sponsor may see who the patients are* on the plan, and a second file has a row for each patient, with the customer and the member number.
 
 On a plan *Returned whole or not at all*, a return that takes any line the plan paid part of takes every line it paid part of, each in full. A line the customer paid in full is not part of that, and comes back by itself (from POS build 2.1.0.749; before it, a return took back every line of the sale). Otherwise the off-list line follows the payer sale's rules: a plan that switches the store's promotions off switches them off for that line too, and the till refuses a tender with a payment discount on a payer sale.
@@ -112,6 +124,14 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.9.0
+
+- **An insurer can be asked at the till** whether it approves the sale (*Ask the insurer at the till*, above). A plan that names no link works as before, and reads one field more.
+- **Each payer can have its own columns in its claims file,** with its own headings and dates (*A payer's own columns in the claims file*, above). A payer with none gets the same file as before.
+- The update adds three record types (*Insurer link*, *Approval*, *Claims file column*) and no right on a record of the store's own. The service now also runs by itself every 15 minutes: CitiXsys hosting does that; on your own server, run `python3 service/app.py --pass <your env file>` every 15 minutes if a plan asks its insurer.
+- A store on an earlier version of the manifest keeps its payer, its claims and its files.
+- In a copy, take `service/` (`insurers.py` is new), `copay.py`, `claims.py`, `standin/`, `tests/` and `Dockerfile` again, the manifest's new fields and record types, and `schedule` and `timeout` in `app.json`.
 
 ### 0.8.0
 

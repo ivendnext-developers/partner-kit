@@ -105,7 +105,7 @@ class FakeShop:
 
     def insert(self, url, key, doctype, doc):
         self._down(("insert", doctype))
-        name = doc.get("claim_ref") if doctype == f"{P} Claim" else doc.get("name") or f"{doctype[-5:]}-{next(self.seq)}"
+        name = doc.get("claim_ref") if doctype in (f"{P} Claim", f"{P} Approval") else doc.get("name") or f"{doctype[-5:]}-{next(self.seq)}"
         if self.find(doctype, name):
             return {"duplicate": True}
         if doctype == f"{P} Claim" and any(doc.get(f) and not self.find(f"{P} {f.title()}", doc[f]) for f in ("payer", "plan", "member")):

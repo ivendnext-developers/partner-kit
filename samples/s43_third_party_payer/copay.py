@@ -7,6 +7,7 @@ reads or writes the shop.
     coverage(request, plan, member, customer_barred, list_prices)   the same split in the sale's own decimals
     return_split(claim_lines, returned, earlier_returns)            what a return gives back to the payer and the patient
     check_plan(plan)                                                a plan's settings, refused in words
+    approved(answer, context, approval, said, payer)                the split with the shares an insurer approved (service/insurers.py)
 
 The rules are rebuilt from an iVend Retail add-on we built for a pharmacy chain (its calculation and the eight cases its
 comments describe), never ported:
@@ -77,6 +78,8 @@ WORDS = {
     "to_buy": "{more} more of {item} to buy on {plan} before one is free: the customer pays it.",
     "next_free": "The next {item} is free on {plan}: the customer pays this one.",
     "no_allowance": "{plan} has no allowance left for this customer this month: they pay it all.",
+    "refused": "{payer} did not approve: {sentence}.",
+    "waiting": "Waiting for {payer} to decide. Hold the sale, or press Payer again in a few minutes.",
     "allowance": "{left} {currency} left this month on {plan}: the customer pays the rest.",      # on a cover, never a refusal
 }
 MESSAGE_MAX = 140           # the door takes a message of at most 140 characters
@@ -481,6 +484,44 @@ def free_of(code) -> dict:
     """{a sale line's position: its free units, in stock units}, from the code of an answer this service gave."""
     said = next((c[len(FREE):] for c in str(code or "").split(";") if c.startswith(FREE)), "")
     return {int(line[1:]): D(n) for line, _, n in (one.partition("=") for one in said.split(",") if one)}
+
+
+APPROVAL = "approval:"
+
+
+def approval_of(code) -> str | None:
+    """The insurer's approval number, from the code of an answer this service gave."""
+    return next((c[len(APPROVAL):] for c in str(code or "").split(";") if c.startswith(APPROVAL)), None)
+
+
+def approved(answer: dict, context: dict, approval: str, said: dict, payer: str) -> dict:
+    """``door_coverage``'s cover with the shares the insurer approved in place of the plan's: ``said`` is {line_id: (share in minor
+    units, the units approved or None, the insurer's sentence or None)} for each line the plan paid part of. The insurer's word is
+    the payer's share, up to what the line costs; a line it pays nothing of is the customer's, with its sentence. The approval
+    number goes in ``code``, which the till keeps with the sale (``approval_of``). A cover it pays nothing of is *no cover*."""
+    asked = {l["line_id"]: l for l in context["lines"]}
+    rows, room = [], int(context["total_minor"]) + min(int(context.get("rounding_minor") or 0), 0)
+    for r in answer["lines"]:
+        if r["line_id"] in said:
+            share, qty, sentence = said[r["line_id"]]
+            share = min(share, room)                    # never more than the sale's rounded total: the rounding is the patient's
+            r = dict(r, payer_share_minor=share, patient_share_minor=asked[r["line_id"]]["amount_minor"] - share)
+            if share and qty is not None:
+                r["covered_qty"] = min(qty, r["covered_qty"])
+            if not share:
+                r.update(covered=False, covered_qty=0, reason="not_covered",
+                         message=plain(f"{payer} did not approve it: {sentence}." if sentence else f"{payer} did not approve it."))
+            elif sentence:
+                r.update(reason="over_limit", message=plain(f"{payer}: {sentence}."))
+        room -= r["payer_share_minor"]
+        rows.append(r)
+    pay = sum(r["payer_share_minor"] for r in rows)
+    if not pay:
+        return {"answer": "no_cover", "code": "refused", "message": next(r["message"] for r in rows if r["line_id"] in said)}
+    paid = {int(r["line_id"][1:]) for r in rows if r["payer_share_minor"]}
+    freed = ",".join(f"L{i}={n.normalize():f}" for i, n in free_of(answer.get("code")).items() if i in paid)
+    return dict(answer, lines=rows, code=";".join(filter(None, [APPROVAL + approval, freed and FREE + freed])), message=plain(f"{payer} approved: {approval}."),
+                totals={"payer_share_minor": pay, "patient_share_minor": sum(r["patient_share_minor"] for r in rows), "total_minor": answer["totals"]["total_minor"]})
 
 
 def claim_ref(sale_ref, payer) -> str | None:

@@ -2,8 +2,9 @@
 
     build_claim(sale, payer, member)        a claim from a sale the payer door booked (payer.md §4b: what it stores)
     apply_return(claim, split)              a return's give-back on its claim's lines
-    claims_file(claims, payer)              the generic payer's claims file (CSV), one row per claim line, each claim
-                                            named by its sale's own number and each line by its position on the sale
+    claims_file(claims, payer)              a payer's claims file (CSV), one row per claim line, each claim named by its
+                                            sale's own number and each line by its position on the sale; in the payer's
+                                            own columns where it has picked them
     move(claim, to, **why)                  a status change, refused in words when the flow does not allow it
     match_remittance(lines, claims)         a payer's remittance against its claims: expected against received
     by_month(lines), sponsor_report(...)    a plan's claims by month: patients, units, free units, amount
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import date
 from decimal import Decimal
 
 from copay import D, ZERO, give_back
@@ -67,10 +69,19 @@ LINE_FIELDS = ("line_id", "line_no", "item_code", "gtin", "qty", "uom", "units",
 # what of a claim, beside its lines, a claims file and the marking of it need
 FILE_HEAD = ("name", "claim_ref", "status", "payer", "sale_doctype", "sale", "sale_date", "store", "member_number", "card_serial",
              "policy_number", "prescription", "prescriber", "prescriber_licence", "payer_share", "received", "returns",
-             "resubmissions", "batch", "creation", "modified")
+             "resubmissions", "batch", "creation", "modified", "approval")
 FILE_COLUMNS = ("claim_ref", "sale_date", "store", "member_number", "card_serial", "policy_number", "prescription",
                 "prescriber", "prescriber_licence", "line", "item_code", "gtin", "qty", "uom", "dose", "frequency",
                 "amount", "payer_share", "patient_share")
+# a payer's own columns (its *Columns of the claims file*): each *Shows* in the manifest's words, and what it is on a claim or its line
+FIXED = "The same text on every row"
+SHOWS = {"Sale number": "claim_ref", "Sale date": "sale_date", "Store": "store", "Customer": "customer", "Plan": "plan",
+         "Member number": "member_number", "Card serial number": "card_serial", "Policy number": "policy_number",
+         "Prescription": "prescription", "Prescriber": "prescriber", "Prescriber licence": "prescriber_licence",
+         "Approval number": "approval", "Line": "line", "Item": "item_code", "GTIN": "gtin", "Qty": "qty", "Unit": "uom", "Dose": "dose",
+         "Frequency": "frequency", "Amount": "amount", "Payer share": "payer_share", "Customer share": "patient_share", FIXED: ""}
+DATES = {"YYYY-MM-DD": "%Y-%m-%d", "DD/MM/YYYY": "%d/%m/%Y", "MM/DD/YYYY": "%m/%d/%Y", "DD-MM-YYYY": "%d-%m-%Y", "DD.MM.YYYY": "%d.%m.%Y",
+         "YYYYMMDD": "%Y%m%d"}
 
 
 def build_claim(sale: dict, payer: dict, member: dict) -> dict:
@@ -95,7 +106,7 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
         "sale": sale["name"], "sale_date": sale.get("posting_date"), "store": sale.get("store"),
         "member_number": member.get("member_number"), "card_serial": member.get("card_serial"),
         "policy_number": member.get("policy_number"), "prescription": sale.get("prescription"),
-        "prescriber": sale.get("prescriber"), "prescriber_licence": sale.get("prescriber_licence"),
+        "prescriber": sale.get("prescriber"), "prescriber_licence": sale.get("prescriber_licence"), "approval": sale.get("approval"),
         "lines": lines, "total": str(sum((D(l["amount"]) for l in lines), ZERO)),
         "payer_share": str(sum((D(l["payer_share"]) for l in lines), ZERO)),
         "patient_share": str(sum((D(l.get("patient_share")) for l in lines), ZERO)), "received": "0", "billed_back": "0",
@@ -182,12 +193,15 @@ def move(claim: dict, to: str, **why) -> dict:
 
 
 def claims_file(claims: list[dict], payer: dict) -> str:
-    """The generic payer's claims file: CSV, one row per claim line, every claim Ready (a corrected one goes again),
-    none Incomplete. A payer's own format (NPHIES' FHIR, eClaimLink's XML, NHIA's form) is a partner's: it reads the same
-    claims."""
+    """The payer's claims file: CSV, one row per claim line, every claim Ready (a corrected one goes again), none Incomplete.
+    ``payer``: {code, columns?: [{shows, heading?, text?}], date_format?}. With no columns of its own it is the standard file
+    (``FILE_COLUMNS``); a payer whose claims are no table (NPHIES' FHIR, eClaimLink's XML) is a partner's: it reads the same claims."""
+    own = [c for c in payer.get("columns") or [] if c.get("shows") in SHOWS]
+    cols = [(c.get("heading") or ("" if c["shows"] == FIXED else c["shows"]), SHOWS[c["shows"]], c.get("text")) for c in own] or [(k, k, None) for k in FILE_COLUMNS]
+    day = DATES.get(payer.get("date_format") or "", "")
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(FILE_COLUMNS)
+    w.writerow([heading for heading, _, _ in cols])
     for c in claims:
         if c["status"] != READY or c["payer"] != payer.get("code", c["payer"]):
             continue
@@ -199,7 +213,9 @@ def claims_file(claims: list[dict], payer: dict) -> str:
                        **{k: l.get(k) for k in ("item_code", "gtin", "qty", "uom", "dose", "frequency", "amount",
                                                 "patient_share")})
             row["payer_share"] = str(share)
-            w.writerow([row.get(k) for k in FILE_COLUMNS])
+            if day and row.get("sale_date"):
+                row["sale_date"] = date.fromisoformat(str(row["sale_date"])).strftime(day)
+            w.writerow([row.get(k) if k else text for _, k, text in cols])
     return out.getvalue()
 
 

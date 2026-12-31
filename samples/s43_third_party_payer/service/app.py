@@ -18,10 +18,12 @@ for the claims clerk (standard library only).
     POST /icp/press/report     Desk button *Make a sponsor report* on a Plan (``desk_action/1``): its claims of twelve months
                                as patients, units, free units and amount by month (a CSV, also a private file)
     GET  /health               200 {"status": "ok"}
+    python3 service/app.py --pass [env file]    the timed pass, every 15 minutes (hosted: app.json ``schedule``): an insurer that was
+                               asked through a plan's *Insurer link* (insurers.py) is told of each cancel, return and sale never finished
     POST /ivendnext/connect · /ivendnext/disconnect   many shops: the app template's handshake (shops.py)
 
 It runs as a FUNCTION (app.json ``"runs": "function"``): it only answers calls and presses and keeps nothing between
-them. Every payer, plan, formulary, member and claim is a record in the shop, read and written with the app's
+them. Every payer, plan, formulary, member, approval and claim is a record in the shop, read and written with the app's
 integration key. ⚠ Members and claims are health data for a pharmacy: run it in the shop's own region (Pharmacy
 ``PH-D21``), and never send a claims file anywhere but to the payer.
 
@@ -34,7 +36,7 @@ ONE SHOP (env or an env file):
 MANY SHOPS: IVN_LIBRARY_APP (ivendnext_icp) with IVN_SHOPS_TABLE or IVN_SHOPS_FILE (tools/app_template/service/shops.py)
 ICP_PREFIX (default PP ICP; IVENDNEXT ICP for the library's app) · PORT (default 8080)
 
-    python3 service/app.py [service/.env.local]
+    python3 service/app.py [--pass] [service/.env.local]
 """
 
 from __future__ import annotations
@@ -61,13 +63,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 KIT = os.path.dirname(os.path.dirname(SAMPLE))
-sys.path.insert(0, SAMPLE)
+sys.path[:0] = [HERE, SAMPLE]
 sys.path.append(os.path.join(KIT, "tools", "app_template", "service"))   # the template's handshake, never a copy
 sys.path.append(os.path.join(KIT, "tools", "feed_client"))
 import asked  # noqa: E402
 import claims as K  # noqa: E402
 import copay as C  # noqa: E402
 import function  # noqa: E402
+import insurers as I  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
 import testcall  # noqa: E402
@@ -88,6 +91,15 @@ WRITTEN = ("status", "received", "rejection_reason", "returns", "resubmissions")
 NAMES_BYTES = 2800      # names asked for in one list read, as they travel in the address, or fewer where the rest of
 ADDRESS_MOST = 3900     # the address leaves less room: a store refuses a line over 4,094 bytes
 LINES_MAX = 200
+# an insurer asked through a plan's link: it has what is left of the call, at most ASK_MOST and never under ASK_LEAST; the approval is
+# written after it, and the whole is answered by SAID_BY of the door's 5 seconds
+ASK_BY, ASK_MOST, ASK_LEAST, SAID_BY = 3.9, 2.8, 0.6, 4.7
+TELL_S = 10             # and to be told of a cancel or a return, from the timed pass
+HOUR = 3600
+KEEP_S, WAIT_S = HOUR, 24 * HOUR        # an approval with no booked sale is closed so long after the till last asked; one still waiting, a day
+TOUCH_S = 600           # the till books on an answer up to ten minutes old, so an approval used again is noted as asked once it is older
+TELL_DAYS, TRY_DAYS = 3, 30     # how far back the pass looks for cancels and returns; how long it goes on trying to close one
+TELL_MOST = 500         # approvals looked at in one pass
 #        route                   (secret key, point)
 ROUTES = {"/icp/payer": ("payer", "payer"),
           "/icp/press/claims": ("claims", "desk_action"),
@@ -139,9 +151,13 @@ RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "pres
 RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
 # the app's own records that this service writes back, by every field it uses. A save clears a line's field that is sent without
 # its value, so a field you add to a claim's or a remittance's lines goes here too (test_manifest.py holds both lists).
+ASKING, WAITING, APPROVED, REFUSED, USED, TO_CLOSE, CLOSED = APPROVAL_STATUSES = (
+    "Asking", "Waiting", "Approved", "Refused", "Used", "To close", "Closed")
+LINK_FIELDS = ["name", "kind", "insurer_code", "address", "service_key"]
+APPROVAL_FIELDS = ["name", "status", "link", "approval_number", "request", "ask", "basis", "asked_at", "answer", "digits", "told", "modified"]
 CLAIM_FIELDS = [*K.FILE_HEAD, "incomplete_reason", "rejection_reason", "billed_back"]
 CLAIM_LINES = ["idx", "name", *K.LINE_FIELDS, "returned_qty", "payer_back"]
-SINCE_080, SINCE_054 = {"units", "free_units", "copay_percent", "no_copay"}, {"line_no"}     # fields an older store does not have
+SINCE_090, SINCE_080, SINCE_054 = {"approval", "held"}, {"units", "free_units", "copay_percent", "no_copay"}, {"line_no"}     # fields an older store does not have
 REPORT_LINES = ["idx", "qty", "units", "free_units", "payer_share", "payer_back"]        # what the sponsor's report reads of a claim's lines
 REPORT_MONTHS = 12
 REMIT_FIELDS = ["name", "payer", "status", "creation"]
@@ -163,6 +179,10 @@ class KeyRefused(ShopUnreadable):
 
 class NoSuchField(ShopUnreadable):
     """The shop refused a read because its record type has no such field: its install is older than this service."""
+
+
+class InsurerSilent(ShopUnreadable):
+    """The insurer a plan is asked through gave no clear answer in time: no cover, in the words the till has for a payer that is down."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -317,11 +337,11 @@ def picks(rows, line, stock_unit) -> tuple:
 
 
 class Service:
-    def __init__(self, conf: dict, store=None, api=None, now=time.time):
+    def __init__(self, conf: dict, store=None, api=None, now=time.time, sides=I.of):
         self.prefix = (conf.get("ICP_PREFIX") or "PP ICP").strip()
         self.fp = self.prefix.lower().replace(" ", "_") + "_"
         self.app = oneshop.value(conf, oneshop.MANY)
-        self.api, self.now, self.local = api or ShopApi(), now, threading.local()
+        self.api, self.now, self.sides, self.local = api or ShopApi(), now, sides, threading.local()
         if self.app:
             self.store = store or shops.open_store(conf)
         else:
@@ -339,8 +359,12 @@ class Service:
         site = shops.site_of(headers.get(shops.SITE_HEADER))
         record = self.store.get(site) if site else None
         secrets = [s.decode() for s in shops.secrets_for(record, f"{self.app}:sub:{route_key}")]
+        return secrets, self.shop_of(record)
+
+    @staticmethod
+    def shop_of(record) -> dict | None:
         users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
-        return secrets, ({"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None)
+        return {"url": record["url"], "key": record["secrets"][users[0]]} if record and users else None
 
     def _late(self):
         t0 = getattr(self.local, "t0", None)       # per call: the web server answers calls on threads
@@ -377,12 +401,12 @@ class Service:
     def _newest(shop, read, fields):
         """``read`` with these fields, or without those that a store on an older manifest does not have. The call keeps what it
         learned, and no other call does: the store may take the update meanwhile."""
-        for i, without in enumerate((set(), SINCE_080, SINCE_080 | SINCE_054)):
+        for i, without in enumerate((set(), SINCE_090, SINCE_090 | SINCE_080, SINCE_090 | SINCE_080 | SINCE_054)):
             if i >= shop.get("older", 0):
                 try:
                     return read([f for f in fields if f not in without])
                 except NoSuchField:
-                    if i == 2:
+                    if i == 3:
                         raise
                     shop["older"] = i + 1
 
@@ -396,7 +420,8 @@ class Service:
         return self._fields(shop, self.dt("Member"), name, fields)
 
     def claim(self, shop, name):
-        return self._newest(shop, lambda lines: self._fields(shop, self.dt("Claim"), name, CLAIM_FIELDS, "lines", lines), CLAIM_LINES)
+        return self._newest(shop, lambda some: self._fields(shop, self.dt("Claim"), name, [f for f in CLAIM_FIELDS if f in some], "lines",
+                                                            [f for f in CLAIM_LINES if f in some]), [*CLAIM_FIELDS, *CLAIM_LINES])
 
     def remittance(self, shop, name):
         return self._fields(shop, self.dt("Remittance"), name, REMIT_FIELDS, "lines", REMIT_LINES)
@@ -469,14 +494,213 @@ class Service:
             member = None                                   # a member reference of another customer is no cover
         plan = self.plan(shop, (member or {}).get("plan"))
         t0, terms, held = getattr(self.local, "t0", None), {}, None
-        with ThreadPoolExecutor(max_workers=2) as pool:             # beside the reads of the split, which take longer
+        with ThreadPoolExecutor(max_workers=3) as pool:             # beside the reads of the split, which take longer
             left = pool.submit(self.left, shop, plan, customer, body["date"], t0) if plan else None
             program = pool.submit(self.program, shop, plan, customer, lines, body["date"], t0) if plan else None
+            insurer = pool.submit(self.insurer, shop, plan, member["name"], body.get("sale_ref"), t0) if plan else None
             split = self.to_split(shop, body, plan, customer)
             if program:
                 terms, held = program.result()
-        return C.door_coverage(body, dict(split[0], **terms) if plan else None, member, *split[1:], left=left.result() if left else None,
-                               program=held)
+        answer = C.door_coverage(body, dict(split[0], **terms) if plan else None, member, *split[1:], left=left.result() if left else None,
+                                 program=held)
+        asked = insurer.result() if insurer else None
+        return self.approve(shop, body, answer, split[-1], *asked) if asked and answer["answer"] == "cover" else answer
+
+    # ── a plan whose insurer is asked ────────────────────────────────────────
+
+    def insurer(self, shop, plan, member, sale_ref, t0=None) -> tuple | None:
+        """(the plan's insurer link, the member as the insurer knows them, the approval this sale has or None), or None for a plan that
+        names no link, which reads nothing more. Read apart from the plan's other fields, as its allowance is (``allowance``)."""
+        self.local.t0 = t0
+        try:
+            rows = self._list(shop, self.dt("Plan"), ["name", "link"], [["name", "=", plan["name"]]])
+        except NoSuchField:
+            return None
+        if not rows or "link" not in rows[0]:
+            raise ShopUnreadable("the plan's insurer link did not come")
+        if not rows[0]["link"]:
+            return None
+
+        def read(one):
+            self.local.t0 = t0
+            return self._fields(shop, *one)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            link, member, held = pool.map(read, [(self.dt("Insurer Link"), rows[0]["link"], LINK_FIELDS), (self.dt("Member"), member, MEMBER_FIELDS),
+                                                 (self.dt("Approval"), C.claim_ref(sale_ref, plan["payer"]), APPROVAL_FIELDS)])
+        if not link or not member:
+            raise ShopUnreadable("the plan's insurer link did not come")
+        return link, member, held
+
+    def side(self, shop, link):
+        return self.sides(link, urllib.parse.urlsplit(shop["url"]).hostname or "", not self.app, self.now)
+
+    def approve(self, shop, body, answer, payer, link, member, held) -> dict:
+        """The cover with the shares the insurer approves. It is asked only of the lines the plan pays part of, and only when they, the
+        member or the prescription changed since it approved them: the same sale never has a second approval. What is asked is
+        written on the sale's *Approval* first, so that one whose answer was lost is closed with a sale never finished."""
+        title = C.plain((payer or {}).get("title")) or answer["payer"]
+        asked = {r["line_id"]: r for r in answer["lines"] if r["payer_share_minor"]}
+        q = {"member": {k: member.get(f) or None for k, f in (("number", "member_number"), ("card_serial", "card_serial"), ("policy_number", "policy_number"))},
+             "plan": answer["plan"], "prescription": body.get("prescription"), "currency": body.get("currency"), "currency_exponent": body["currency_exponent"],
+             "lines": [{"line": l["line_id"], **{k: l.get(k) for k in ("item_code", "gtin", "uom", "conversion_factor", "amount_minor")}, "qty": asked[l["line_id"]]["covered_qty"],
+                        "payer_share_minor": asked[l["line_id"]]["payer_share_minor"]} for l in body["lines"] if l["line_id"] in asked]}
+        basis = hashlib.sha256(json.dumps([link["name"], q], sort_keys=True, default=str).encode()).hexdigest()
+        now, state, same = int(self.now()), (held or {}).get("status"), (held or {}).get("basis") == basis
+        name = self.dt("Approval")
+        if same and state == APPROVED:
+            if now - int(held["asked_at"]) > TOUCH_S:
+                self._write(shop, held, asked_at=now)
+            return C.approved(answer, body, held["approval_number"], json.loads(held["answer"]), title)
+        again = same and state in (ASKING, WAITING)         # the same question: its first answer was lost, or it is still being decided
+        ask = int((held or {}).get("ask") or 0) + (0 if again else 1)
+        live = held if state in (ASKING, WAITING, APPROVED) else {}        # what the insurer may still hold of this sale
+        if ASK_BY - self._gone() < ASK_LEAST + 0.2:            # nothing is written for a question there is no time to ask
+            raise ShopUnreadable("too slow")
+        first = {"status": ASKING, "link": link["name"], "ask": ask, "basis": basis, "asked_at": now, "digits": body["currency_exponent"], "request": "", "said": "",
+                 "approval_number": live.get("approval_number") or ""}
+        if held and not again:
+            self._write(shop, held, **first)
+        elif not held and self.api.insert(shop["url"], shop["key"], name, first | {
+                "claim_ref": answer["claim_ref"], "payer": answer["payer"], "plan": answer["plan"], "customer": body["customer"]}).get("duplicate"):
+            raise ShopUnreadable("this sale is being asked about already")
+        said = self.side(shop, link).ask({"sale": answer["claim_ref"], "ask": ask, "date": body["date"], "store": body.get("store"),
+                                          "approval": live.get("approval_number") or None, "request": live.get("request") or None if again else None, **q}, min(ASK_MOST, ASK_BY - self._gone()))
+        if said is None:
+            raise InsurerSilent("the insurer gave no clear answer")
+        out, new = None, {"asked_at": now}
+        if isinstance(said, I.Waiting):
+            new |= {"status": WAITING, "request": said.request, "said": ""}
+            out = {"answer": "no_cover", "code": "waiting", "message": C.plain(C.WORDS["waiting"].format(payer=title))}
+        elif isinstance(said, I.Refused):
+            new |= {"status": REFUSED, "approval_number": "", "said": said.sentence}
+            out = {"answer": "no_cover", "code": "refused", "message": C.plain(C.WORDS["refused"].format(payer=title, sentence=said.sentence))}
+        else:
+            out = C.approved(answer, body, said.approval, said.lines, title)
+            new |= {"status": APPROVED if out["answer"] == "cover" else REFUSED, "approval_number": said.approval, "answer": json.dumps(said.lines),
+                    "said": "; ".join(f"{k}: {l.sentence}" for k, l in said.lines.items() if l.sentence)}
+        self.api.update(shop["url"], shop["key"], name, answer["claim_ref"], new, wait=max(SAID_BY - self._gone(), 0.4))
+        return out
+
+    def _gone(self) -> float:
+        t0 = getattr(self.local, "t0", None)
+        return time.monotonic() - t0 if t0 is not None else 0.0
+
+    def _write(self, shop, held, **values) -> None:
+        """An approval's figures, refused by the store when it was saved since it was read."""
+        self.api.update(shop["url"], shop["key"], self.dt("Approval"), held["name"], values | {"modified": held["modified"]})
+
+    def tell(self, shop, until=None) -> dict:
+        """The timed pass on one store: each approval whose sale was booked is noted *Used*; one whose sale was never finished, or was
+        cancelled, is closed with the insurer; and each return of an approved sale is told to it. Each once: an approval is marked
+        *To close* before the insurer is told, so the till never uses one being closed, and stays so until the insurer has answered."""
+        links = {l["name"]: l for l in self._list(shop, self.dt("Insurer Link"), LINK_FIELDS)}
+        did = {"used": 0, "closed": 0, "returns": 0, "left": 0}
+        if not links:
+            return did
+        now, kind = int(self.now()), self.dt("Approval")
+        rows = self._list(shop, kind, APPROVAL_FIELDS, [["status", "in", [ASKING, WAITING, APPROVED, TO_CLOSE]], ["asked_at", "<", now - KEEP_S],
+                                                      ["asked_at", ">=", now - TRY_DAYS * 24 * HOUR]], TELL_MOST, "asked_at asc")
+        sales = self.sales_of(shop, [a["name"] for a in rows])
+        since = (datetime.date.fromisoformat(self.today()) - datetime.timedelta(days=TELL_DAYS)).isoformat()
+        events = []
+        for doctype in sorted(set(SALES.values())):
+            for more in ([["docstatus", "=", 2], ["is_return", "=", 0]], [["docstatus", "=", 1], ["is_return", "=", 1]]):
+                events += [(doctype, d) for d in self._list(shop, doctype, ["name", "docstatus", LINK], [["modified", ">=", since], [LINK, "is", "set"], *more])]
+        recs = {r["name"]: r for r in self._among(shop, RECORD, ["name", "sale", DOOR["claim_ref"]], "name", {d[LINK] for _, d in events})}
+        named = [(recs[d[LINK]][DOOR["claim_ref"]], doctype, d) for doctype, d in events if (recs.get(d[LINK]) or {}).get("sale") == d["name"]]
+        held = {a["name"]: a for a in self._among(shop, kind, APPROVAL_FIELDS, "name", {ref for ref, _, _ in named})}
+
+        def late():
+            return until is not None and time.monotonic() > until
+
+        def each(todo, count):
+            if late():
+                did["left"] += 1
+                return
+            try:
+                did[count] += bool(todo())
+            except (ShopUnreadable, KeyError, ValueError) as e:
+                did["left"] += 1
+                sys.stderr.write(json.dumps({"error": f"{type(e).__name__}: {e}"[:200]}) + "\n")
+        for ref, doctype, d in named:
+            a = held.get(ref)
+            if a and int(d["docstatus"]) == 1 and a["status"] in (APPROVED, USED) and d["name"] not in (a.get("told") or "").split("\n"):
+                each(lambda a=a, doctype=doctype, d=d: self.tell_return(shop, links, a, doctype, d["name"]), "returns")
+        gone = {ref: held[ref] for ref, _, d in named if ref in held and int(d["docstatus"]) == 2 and held[ref]["status"] in (APPROVED, USED)}
+        for a in gone.values():
+            each(lambda a=a: self.close(shop, links, a), "closed")
+        for a in (held.get(a["name"], a) for a in rows if a["name"] not in gone):          # as its returns left it
+            sale = sales.get(a["name"])
+            if a["status"] != TO_CLOSE and sale:
+                each(lambda a=a, sale=sale: self._write(shop, a, status=USED, sale_doctype=sale[0], sale=sale[1]) or True, "used")
+            elif not (a["status"] == WAITING and now - int(a["asked_at"]) < WAIT_S):
+                each(lambda a=a: self.close(shop, links, a), "closed")
+        return did
+
+    def sales_of(self, shop, refs) -> dict:
+        """{claim reference: (record type, name)} of the sale booked on each, where it still stands with its payer journal."""
+        out, recs = {}, self._among(shop, RECORD, ["sale_doctype", "sale", DOOR["claim_ref"], DOOR["journal"]], DOOR["claim_ref"], refs)
+        for doctype in sorted({r["sale_doctype"] for r in recs if r.get(DOOR["journal"])}):
+            mine = {r["sale"]: r for r in recs if r["sale_doctype"] == doctype and r.get(DOOR["journal"])}
+            for d in self._among(shop, doctype, ["name", "docstatus", "is_return"], "name", mine):
+                if int(d.get("docstatus") or 0) == 1 and not int(d.get("is_return") or 0):
+                    out[mine[d["name"]][DOOR["claim_ref"]]] = (doctype, d["name"])
+        return out
+
+    def close(self, shop, links, a) -> bool:
+        """This approval, or a question whose answer was lost, closed with the insurer."""
+        if a["status"] != TO_CLOSE:
+            self._write(shop, a, status=TO_CLOSE)
+        link = links.get(a.get("link"))
+        if not link or not self.side(shop, link).cancel(seconds=TELL_S, sale=a["name"], ask=int(a["ask"]), approval=a.get("approval_number") or None):
+            raise InsurerSilent("the insurer was not told of a sale not used")
+        now = self._fields(shop, self.dt("Approval"), a["name"], ["name", "status", "ask", "modified"])
+        if now and (now["status"], int(now["ask"])) == (TO_CLOSE, int(a["ask"])):       # else the till has asked again since
+            self._write(shop, now, status=CLOSED)
+        return True
+
+    def tell_return(self, shop, links, a, doctype, name) -> bool:
+        """One return of an approved sale: which lines, how much of each, and what is left of the insurer's share."""
+        doc = self.sale(shop, doctype, name)
+        sale = self.payer_sale(doc, doctype, self.record(shop, doc))
+        if not sale:
+            return False
+        digits = int(a.get("digits") or 0)
+
+        def minor(v):
+            return int(abs(C.D(v)).scaleb(digits).to_integral_value())
+        at = {r["line_name"]: r["line_idx"] for r in self._among(shop, doctype, ["name", "items.idx as line_idx", "items.name as line_name"], (f"{doctype} Item", "name"),
+                                                                  {l["returned_line"] for l in sale["lines"] if l["returned_line"]}) if r.get("line_idx")}
+        lines = [{"line": f"L{at[l['returned_line']]}", "qty": float(l["back_qty"]), "back_minor": minor(l["payer_back"])}
+                 for l in sale["lines"] if C.D(l["payer_back"]) and l["returned_line"] in at]
+        paid = sum(l[0] for l in json.loads(a.get("answer") or "{}").values())
+        back = sum(minor(r.get(DOOR["line_back"])) for r in self._list(shop, RECORD, ["name", DOOR["line_back"]], [[DOOR["claim_ref"], "=", a["name"]]]))
+        link = links.get(a.get("link"))
+        if lines and (not link or not self.side(shop, link).returned(seconds=TELL_S, sale=a["name"], ask=int(a["ask"]), approval=a["approval_number"], **{"return": name},
+                                                                    lines=lines, back_minor=sum(l["back_minor"] for l in lines), left_minor=max(paid - back, 0))):
+            raise InsurerSilent("the insurer was not told of a return")
+        self._write(shop, a, told="\n".join(filter(None, [a.get("told"), name])))
+        a.update(self._fields(shop, self.dt("Approval"), a["name"], APPROVAL_FIELDS) or {})        # its next return is told from here
+        return True
+
+    def run(self, seconds: float = 900) -> dict:
+        """The timed pass over every connected store, side by side. Each is claimed, so two copies never work one at once."""
+        out, until = {}, time.monotonic() + max(seconds - 2 * TELL_S, 5)
+        claimed = function.Claimed(self.store, seconds) if self.app else None
+
+        def turn(site):
+            try:
+                shop = self.shop_of(claimed.get(site)) if claimed else dict(self.shop)
+                out[site] = self.tell(shop, until) if shop else {"state": "not set up"}
+            except Exception as e:      # noqa: BLE001 — one store's trouble never stops another's pass
+                out[site] = {"error": type(e).__name__}
+            finally:
+                if claimed:
+                    claimed.release(site)
+        with ThreadPoolExecutor(max_workers=AT_ONCE * 2) as pool:
+            list(pool.map(turn, claimed.sites() if claimed else ["one"]))
+        print(json.dumps({"pass": out}), flush=True)
+        return out
 
     def to_split(self, shop, body, plan, customer) -> tuple:
         """What the split needs beside the sale and the member: the plan with its formulary, whether the customer is barred,
@@ -684,9 +908,9 @@ class Service:
         """The payer record a sale names (payer.md §4b), or {} for a sale no payer pays."""
         return self._fields(shop, RECORD, (doc or {}).get(LINK), RECORD_FIELDS, "lines", RECORD_LINES) or {}
 
-    def payer_sale(self, doc: dict, doctype: str, rec: dict, free=None) -> dict | None:
+    def payer_sale(self, doc: dict, doctype: str, rec: dict, free=None, approval=None) -> dict | None:
         """The door's record of a sale (payer.md §4b), from the sale and its payer record, or None when no payer leg
-        was booked on it. ``free``: {a line's position: its free units}, a program's."""
+        was booked on it. ``free``: {a line's position: its free units}, a program's; ``approval``: the insurer's number."""
         if not rec.get(DOOR["claim_ref"]) or not rec.get(DOOR["payer"]):
             return None
         if not int(doc.get("is_return") or 0) and not rec.get(DOOR["journal"]):
@@ -713,7 +937,7 @@ class Service:
         return {"doctype": doctype, "name": doc["name"], "posting_date": doc.get("posting_date"),
                 "store": doc.get("set_warehouse") or (doc.get("items") or [{}])[0].get("warehouse"),
                 "customer": doc.get("customer"), "is_return": int(doc.get("is_return") or 0),
-                "lines": lines,
+                "lines": lines, "approval": approval,
                 **{k: rec.get(DOOR[k]) for k in ("payer", "plan", "member", "claim_ref", "prescription", "prescriber",
                                                  "prescriber_licence", "payer_customer", "member_label", "service")}}
 
@@ -762,7 +986,7 @@ class Service:
     def payer_legs(self, shop, events, seen=None) -> set:
         """The page's sales that carry a payer leg (they name their payer record), in one read per record type: a
         chain's day is hundreds of sales and a handful on a payer, and only those are read further. ``seen["free"]`` takes
-        the free units of those that a program gave some, by payer record."""
+        the free units of those that a program gave some, by payer record, and ``seen["approval"]`` the insurer's approval numbers."""
         out, recs = set(), set()
         for doctype in sorted(set(SALES.values())):
             names = {ev.get("doc_name") for ev in events if SALES.get(ev.get("event")) == doctype
@@ -770,8 +994,9 @@ class Service:
             legs = [r for r in self._among(shop, doctype, ["name", LINK], "name", names) if r.get(LINK)]
             out |= {(doctype, r.get("name")) for r in legs}
             recs |= {r[LINK] for r in legs}
-        ({} if seen is None else seen)["free"] = {r["name"]: C.free_of(json.loads(r["answer"]).get("code")) for r in self._among(
-            shop, RECORD, ["name", "answer"], "name", recs, ["answer", "like", f"%{C.FREE}%"])}
+        for key, mark, of in (("free", C.FREE, C.free_of), ("approval", C.APPROVAL, C.approval_of)):
+            ({} if seen is None else seen)[key] = {r["name"]: of(json.loads(r["answer"]).get("code")) for r in self._among(
+                shop, RECORD, ["name", "answer"], "name", recs, ["answer", "like", f"%{mark}%"])}
         return out
 
     def sale(self, shop, doctype, name) -> dict:
@@ -827,7 +1052,7 @@ class Service:
         """One sale or return on its claim: *made* (*bare* with no member number), *reduced*, or *-*. ``ours``: each payer to bill, and its
         customer record; ``seen``: what one press reads once."""
         doc = self.sale(shop, doctype, name)
-        sale = self.payer_sale(doc, doctype, self.record(shop, doc), ((seen or {}).get("free") or {}).get(doc.get(LINK)))
+        sale = self.payer_sale(doc, doctype, self.record(shop, doc), *(((seen or {}).get(k) or {}).get(doc.get(LINK)) for k in ("free", "approval")))
         if not sale:
             return "-"
         claim = self.claim(shop, sale["claim_ref"]) if sale["is_return"] else None
@@ -879,11 +1104,15 @@ class Service:
         payer = self.payer(shop, payer_name)
         if not payer:
             raise ValueError("no such payer")
-        claims = self.not_sent(shop, payer_name)
-        last = next(iter(self._list(shop, self.dt("Claim Batch"), ["name", "csv"], [["payer", "=", payer_name]], limit=1,
-                                    order="creation desc")), {})
-        sent = {r.get("claim_ref") for r in csv.DictReader(io.StringIO(last.get("csv") or ""))}
-        cut = [c for c in claims if c["status"] == K.READY and K.file_ref(c) in sent and c.get("batch") != last["name"]]
+        own = self.own_columns(shop, payer_name)
+        more_of = sorted({K.SHOWS[c["shows"]] for c in own["columns"] if c.get("shows") in K.SHOWS} & {"customer", "plan"})
+        claims = self.not_sent(shop, payer_name, more_of)
+        last = next(iter(self._newest(shop, lambda some: self._list(shop, self.dt("Claim Batch"), some, [["payer", "=", payer_name]], limit=1,
+                                                                    order="creation desc"), ["name", "csv", "held"])), {})
+        # the claims the last file holds: named on the batch, since a payer's own columns may not name them; before 0.9.0, by the file itself
+        held = set(filter(None, (last.get("held") or "").split("\n")))
+        sent = set() if held else {r.get("claim_ref") for r in csv.DictReader(io.StringIO(last.get("csv") or ""))}
+        cut = [c for c in claims if c["status"] == K.READY and (c["name"] in held or K.file_ref(c) in sent) and c.get("batch") != last["name"]]
         if cut:
             left = self.mark_sent(shop, cut, last["name"], t0)
             more = any(c["status"] == K.READY for c in claims if c not in cut)
@@ -909,7 +1138,7 @@ class Service:
                 return {"text": f"No file yet: {i} returns were put on their claims and {len(back) - i} are left. Press again."}
             self.handle_sale(shop, doctype, name, {payer_name: None})
         if gone or back:
-            claims = [c for c in self.not_sent(shop, payer_name) if c["name"] in taken]
+            claims = [c for c in self.not_sent(shop, payer_name, more_of) if c["name"] in taken]
         claims = [c for c in claims if c["status"] == K.READY]
         paid = [c for c in claims if C.D(c.get("received")) >= C.D(c["payer_share"])]     # the payer paid it before it was sent again
         claims = [c for c in claims if c not in paid]
@@ -921,11 +1150,11 @@ class Service:
             (f" Returns put on their claims first: {len(back)}." if back else "")
         if not claims:
             return {"text": f"No claim of {payer.get('title') or payer_name} is ready.{out_text}"}
-        text = K.claims_file(claims, {"code": payer_name})
+        text = K.claims_file(claims, {"code": payer_name, **own})
         total = sum((C.D(c["payer_share"]) for c in claims), C.ZERO)
         batch = self.api.insert(shop["url"], shop["key"], self.dt("Claim Batch"), {
             "payer": payer_name, "made_on": self.today(), "claims": len(claims), "payer_share": str(total),
-            "csv": text})
+            "csv": text, "held": "\n".join(c["name"] for c in claims)})
         bname = (batch.get("data") or {}).get("name")
         send = f"Download {bname}.csv from its attachments and send it to the payer."
         if not self.attach(shop, "Claim Batch", bname, f"{bname}.csv", text):       # the batch's own field still holds it
@@ -934,6 +1163,14 @@ class Service:
         out_text += " More claims are ready: press again for the next file." if waiting and not left else ""
         return {"text": f"{len(claims)} claims in {bname}, {K.money(total)} to claim. {self.unmarked(left, bname) if left else send}{out_text}",
                 "batch": bname}
+
+    def own_columns(self, shop, payer_name) -> dict:
+        """The payer's own columns for its claims file and how it writes a date, or none: the standard file (``claims.claims_file``)."""
+        try:
+            got = self._fields(shop, self.dt("Payer"), payer_name, ["name", "date_format"], "file_columns", ["idx", "shows", "heading", "text"]) or {}
+        except NoSuchField:
+            got = {}
+        return {"columns": got.get("file_columns") or [], "date_format": got.get("date_format")}
 
     def attach(self, shop, kind, name, file, text) -> bool:
         """The text as a private file on a record, so the clerk downloads it instead of copying it out; False where the store
@@ -995,14 +1232,15 @@ class Service:
         with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
             return sum(pool.map(one, claims))
 
-    def not_sent(self, shop, payer_name) -> list:
-        """The payer's claims not sent yet, each with its lines, in one read (a row a line): a month is hundreds of claims."""
-        lines = ["idx", *(f for f in K.LINE_FIELDS if f not in ("units", "free_units")), "payer_back"]       # what the file takes of them
-        rows = self._newest(shop, lambda some: self._list(shop, self.dt("Claim"), [*K.FILE_HEAD, *(f"lines.{f} as l_{f}" for f in some)],
-                                                          [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]]), lines)
+    def not_sent(self, shop, payer_name, more=()) -> list:
+        """The payer's claims not sent yet, each with its lines, in one read (a row a line): a month is hundreds of claims.
+        ``more``: what the payer's own columns show of a claim besides."""
+        head, lines = [*K.FILE_HEAD, *more], ["idx", *(f for f in K.LINE_FIELDS if f not in ("units", "free_units")), "payer_back"]       # what the file takes
+        rows = self._newest(shop, lambda some: self._list(shop, self.dt("Claim"), [*(f for f in head if f in some), *(f"lines.{f} as l_{f}" for f in lines if f in some)],
+                                                          [["payer", "=", payer_name], ["status", "in", [K.READY, K.INCOMPLETE]]]), [*head, *lines])
         out = {}
         for r in sorted(rows, key=lambda r: (str(r.get("creation")), r["name"], r.get("l_idx") or 0)):
-            c = out.setdefault(r["name"], {f: r.get(f) for f in K.FILE_HEAD} | {"lines": []})
+            c = out.setdefault(r["name"], {f: r.get(f) for f in head} | {"lines": []})
             if r.get("l_idx"):
                 c["lines"].append({f: r[f"l_{f}"] for f in lines if f"l_{f}" in r})
         return list(out.values())
@@ -1356,7 +1594,7 @@ def handle(svc: Service, method, path, headers, raw):
     return code, out
 
 
-lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle)
+lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle, lambda svc, name, seconds: svc.run(seconds))
 
 
 def env_file(path):
@@ -1369,11 +1607,15 @@ def env_file(path):
 
 
 def main():
-    conf = dict(os.environ, **(env_file(sys.argv[1]) if len(sys.argv) > 1 else {}))
+    args = [a for a in sys.argv[1:] if a != "--pass"]
+    conf = dict(os.environ, **(env_file(args[0]) if args else {}))
     # a server updated before its store has no secret for the newest button: that button is refused, and the payer still answers
     one = [f"IVN_SECRET_{k.upper()}" for k in NOW if k != "report"] + ["IVN_SHOP_URL", "IVN_SHOP_KEY"]
     if not (oneshop.many(conf) or all(oneshop.value(conf, k) for k in one)):
         raise SystemExit("set " + ", ".join(one) + " (one shop), or IVN_LIBRARY_APP with a store (many shops)")
+    if "--pass" in sys.argv:
+        Service(conf).run()
+        return
     srv = make_server(Service(conf), int(conf.get("PORT") or 8080))
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown, daemon=True).start())
     print(json.dumps({"listening": srv.server_address[1]}), flush=True)
