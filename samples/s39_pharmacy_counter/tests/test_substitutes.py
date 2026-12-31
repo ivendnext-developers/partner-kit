@@ -252,8 +252,9 @@ class InPlaceOf(Medicines):
         return self.svc.handle("POST", "/rxc/dose", sign(raw, "secret-dose"), raw)[1]
 
     def test_the_scan_fills_its_dose_and_names_the_medicine_prescribed(self):
+        self.item("AMOX")["item_name"] = "Amoxil 500 mg"          # the box names the medicine and the number on the paper
         self.assertEqual(self.scan("AMOX-B"), {
-            "verdict": "notice", "message": "In place of AMOX. Directions from prescription RX1 of 20 Oct 2026, Dr Who.",
+            "verdict": "notice", "message": "In place of Amoxil 500 mg. Directions from prescription PAPER-RX1 of 20 Oct 2026, Dr Who.",
             "line_attributes": [{"name": rxrules.DOSE, "value": "1 capsule three times a day"}]})
         self.assertEqual(self.scan("PARA"), {"verdict": "allow"})
         self.svc.kept.clear()

@@ -747,9 +747,9 @@ class Service:
                 print(json.dumps({"match": type(e).__name__}), file=sys.stderr, flush=True)
             return done
 
-    def same(self, name: str, shop: dict, codes, today) -> tuple[dict, set]:
+    def same(self, name: str, shop: dict, codes, today) -> tuple[dict, set, dict]:
         """(``{item: what it must share with another to stand in for it}`` (``substitutes.keys``), each with its template's facts;
-        the items that a schedule of theirs keeps to the medicine prescribed)."""
+        the items that a schedule of theirs keeps to the medicine prescribed; their names)."""
         fields, rows = substitutes.fields(self.p), []
         _settings, groups, schedules = self.basics(name, shop)
         want = sorted(set(codes))
@@ -760,7 +760,7 @@ class Service:
                 want = sorted({r["variant_of"] for r in rows if r.get("variant_of")} - {r["name"] for r in rows})
             items, item_rows, _units = ruled.result()
         rules = {r["name"]: rxrules.strictest(rxrules.schedules_for(r["name"], r.get("item_group") or "", items, item_rows, groups, schedules)) for r in rows}
-        return substitutes.keys(rows, self.p), {n for n, r in rules.items() if r and r["bars"]}
+        return substitutes.keys(rows, self.p), {n for n, r in rules.items() if r and r["bars"]}, {r["name"]: rxrules._text(r.get("item_name")) or r["name"] for r in rows}
 
     def sweep(self, name: str, shop: dict) -> int:
         try:
@@ -884,7 +884,7 @@ class Service:
             on_rx = {r["item_code"] for r in rx_items if r.get("item_code")}
             other = {x["item"] for r, x in zip(rules, ctx["lines"]) if r and r["rx"] and x["qty"] > 0} - on_rx
             knows = other and on_rx and any(s["knows"] for s in schedules.values())
-            same, barred = self.same(name, shop, other | on_rx, today) if knows else ({}, set())
+            same, barred, _names = self.same(name, shop, other | on_rx, today) if knows else ({}, set(), {})
             data = {"same": same, "barred": barred, "rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
                     "pharmacist": pat["pharmacist"], "customer_fields": pat["customer_fields"],
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
@@ -1200,7 +1200,7 @@ class Service:
             since = (rxrules.today_at(0, self.now()) - datetime.timedelta(days=rxrules.DOSE_DAYS)).isoformat()
             with ThreadPoolExecutor(max_workers=2) as pool:
                 ph = pool.submit(self._pharmacist_rows, shop, ctx["operator"])
-                rx = pool.submit(self._list, shop, self.dt("Prescription"), ["name", "date_written", "status", "prescriber"],
+                rx = pool.submit(self._list, shop, self.dt("Prescription"), ["name", "reference", "date_written", "status", "prescriber"],
                                  [["customer", "=", ctx["customer"]], ["status", "=", "Active"],
                                   ["date_written", ">=", since]])
                 pharmacist, heads = self._pharmacist(ph.result()), rx.result()
@@ -1218,12 +1218,12 @@ class Service:
                 return 200, rxrules.doses_answer(heads, rows)
             others = {r["item_code"] for r in rows if r.get("item_code")} - {ctx["item"]}
             if others:
-                same, barred = self.same(name, shop, others | {ctx["item"]}, rxrules.today_at(0, self.now()))
+                same, barred, names = self.same(name, shop, others | {ctx["item"]}, rxrules.today_at(0, self.now()))
                 alike = {i for i in others if same.get(i) and same[i] == same.get(ctx["item"]) and not {i, ctx["item"]} & barred} | {ctx["item"]}
                 first = next((r["item_code"] for h in rxrules._newest_first(heads) for r in sorted(rows, key=lambda r: r["item_code"] != ctx["item"])
                               if r["parent"] == h["name"] and r["item_code"] in alike), ctx["item"])
                 if first != ctx["item"]:
-                    return 200, rxrules.dose_answer(heads, rows, first, scanned=ctx["item"])
+                    return 200, rxrules.dose_answer(heads, rows, first, instead_of=names.get(first) or first)
             return 200, rxrules.dose_answer(heads, rows, ctx["item"])
         except ShopUnreadable as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60]}), file=sys.stderr, flush=True)

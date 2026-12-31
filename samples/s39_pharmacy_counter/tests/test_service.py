@@ -996,7 +996,7 @@ class Dose(Base):
         self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
         code, out = self.scan("AMOX")
         self.assertEqual(code, 200)
-        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription RX1 of 20 Oct 2026, Dr Who.",
+        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription PAPER-RX1 of 20 Oct 2026, Dr Who.",
                                "line_attributes": [{"name": "Dose", "value": self.TAKE}]})
         self.assertFalse([c for c in self.shop.calls if c[0] in ("insert", "update", "delete")])     # it writes nothing
 

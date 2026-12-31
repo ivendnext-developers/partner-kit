@@ -71,7 +71,7 @@ def key(ingredients, strength, form, uom=""):
 
 def fields(p: str) -> list:
     """The Item fields ``keys`` reads, for the field prefix ``p``."""
-    return ["name", "variant_of", "stock_uom", "item_group", *(f"{p}_{f}" for f in FACTS)]
+    return ["name", "item_name", "variant_of", "stock_uom", "item_group", *(f"{p}_{f}" for f in FACTS)]
 
 
 def keys(records: list, p: str) -> dict:

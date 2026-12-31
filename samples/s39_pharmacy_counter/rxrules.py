@@ -1125,13 +1125,14 @@ def _directions(rows) -> str:
     return "; ".join(dict.fromkeys(w for w in each if w))
 
 
-def dose_answer(rx_headers: list, rx_items: list, item: str, scanned: str = "") -> dict:
+def dose_answer(rx_headers: list, rx_items: list, item: str, instead_of: str = "") -> dict:
     """The scan's answer: the newest active prescription that lists ``item`` gives the line its *Dose*, from its own
     directions for that item (a tapering dose, the item listed twice: each distinct direction, joined by "; "), with a
     sentence naming the prescription, its date and its prescriber. Nothing when no prescription lists the item, or the
     newest that does has no directions for it (an older prescription's dose is never put on a newer one's line); a
-    sentence alone when the directions do not fit a line detail whole (never cut short on a label). ``scanned`` (1.6.0):
-    the medicine scanned in place of ``item``; the sentence then names the one prescribed."""
+    sentence alone when the directions do not fit a line detail whole (never cut short on a label). ``instead_of``
+    (1.6.0): the name of ``item`` where another maker's was scanned; the sentence then says which one was prescribed. The number is
+    the one on the paper (*Prescription's own number*), else the record's."""
     listed = {i.get("parent") for i in rx_items if i.get("item_code") == item}
     rxs = _newest_first(r for r in rx_headers if r.get("name") in listed)
     if not rxs:
@@ -1140,14 +1141,14 @@ def dose_answer(rx_headers: list, rx_items: list, item: str, scanned: str = "") 
     words = _directions(i for i in rx_items if i.get("parent") == rx["name"] and i.get("item_code") == item)
     if not words:
         return {"verdict": "allow"}
-    name = plain(rx["name"], 60)
+    name = plain(_text(rx.get("reference")) or rx["name"], 40)
     written = _date(rx.get("date_written"))
     name_on = name + (f" of {written.day} {written.strftime('%b %Y')}" if written else "")
     if len(words) > TEXT_MAX or plain(words) != words:
         return {"verdict": "notice", "message": plain(f"The directions on {name} do not fit the line's {DOSE}. "
                                                       "Type them on the line.")}
     who = _text(rx.get("prescriber"))
-    lead = f"In place of {plain(item, 30)}. " if scanned else ""
+    lead = f"In place of {plain(instead_of, 40)}. " if instead_of else ""
     return {"verdict": "notice", "message": plain(f"{lead}Directions from prescription {name_on}" + (f", {who}." if who else ".")),
             "line_attributes": [{"name": DOSE, "value": words}]}
 
