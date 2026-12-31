@@ -83,6 +83,7 @@ class Words(unittest.TestCase):
         dialogs = m.get("desk_actions", []) + [i for a in m.get("desk_actions", []) for i in a.get("inputs") or []]
         shown = {x.get(k) for x in fields + dialogs + m["doctypes"] for k in ("label", "description", "confirm_text")}
         shown |= {o for x in fields if x["fieldtype"] == "Select" for o in (x.get("options") or "").split("\n")}
+        shown |= {w for p in m.get("print_formats", []) for w in re.findall(r'_\("([^"]+)"', p["html"])}
         ar = next(t["words"] for t in m["translations"] if t["language"] == "ar")
         plain = re.compile(r"GTIN|[DMY]+([/.-][DMY]+)*")          # a code and the date patterns read the same in every language
         self.assertEqual(sorted(t for t in shown - {None, ""} if t not in ar and not plain.fullmatch(t)), [])

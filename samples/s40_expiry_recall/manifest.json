@@ -1964,8 +1964,6 @@
     "Filled by Expiry and recall on a stock entry your ERP connector posted (SAP's receipts and disposals arrive as stock entries): what it would have refused on the Desk.": "يملؤه تطبيق انتهاء الصلاحية والسحب في قيد مخزون قيّده موصّل ERP لديك (تصل استلامات SAP وإتلافاته كقيود مخزون): ما كان سيرفضه على Desk.",
     "Disposal record": "سجل الإتلاف",
     "An issue that disposes of controlled stock names its disposal record, with the regulator's visit recorded.": "حركةُ الصرف المخزني التي تُتلف مخزونًا خاضعًا للرقابة تذكر سجلَّ إتلافها، مع تسجيل زيارة الجهة الرقابية.",
-    "Recall {{ doc.name }} ({{ doc.notice_ref }}) is due tomorrow": "موعد إتمام السحب {{ doc.name }} ({{ doc.notice_ref }}) غدًا",
-    "Recall {{ doc.name }} ({{ doc.notice_ref }}, {{ doc.recall_class }}) must be complete by {{ doc.complete_by }}. Its status is {{ doc.status }}.": "يجب إتمام السحب {{ doc.name }} ({{ doc.notice_ref }}، {{ doc.recall_class }}) قبل {{ doc.complete_by }}. حالته {{ doc.status }}.",
     "Block these batches": "إيقاف هذه التشغيلات",
     "Block every lot on this notice at every till and store, and trace its stock and customers?": "إيقاف كل تشغيلة في هذا الإشعار في كل نقطة بيع ومستودع، وتتبّع مخزونها وعملائها؟",
     "Move to quarantine": "النقل إلى الحجر",
