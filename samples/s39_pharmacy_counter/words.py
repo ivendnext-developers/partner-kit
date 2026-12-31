@@ -46,7 +46,7 @@ AR = {
     "a date not set": "تاريخ غير محدد",
     "Only a pharmacist may sell this: your licence ran out on {until}.": "لا يبيع هذا إلا صيدلي: انتهى ترخيصك في {until}.",
     "Only a pharmacist may sell this: the one who sent it can't today. Void it; ask a pharmacist to ring it up.":
-        "لا يبيع هذا إلا صيدلي، ومن أرسله لا يحق له ذلك اليوم. ألغِ البيع واطلب من صيدلي تسجيله.",
+        "لا يبيع هذا إلا صيدلي، ومن أرسله لا يحق له البيع اليوم. ألغِ البيع واطلب من صيدلي تسجيله.",
     "Only a pharmacist may sell this: it is more than the pharmacist sent. Take the extra off, or ask a pharmacist.":
         "لا يبيع هذا إلا صيدلي: الكمية أكبر مما أرسله الصيدلي. أزِل الزيادة أو اطلب من صيدلي.",
     "Only a pharmacist may sell this. Ask a pharmacist to submit it.": "لا يبيع هذا إلا صيدلي. اطلب من صيدلي اعتماده.",
@@ -75,8 +75,8 @@ AR = {
     "Prescription {rx} was valid until {date}.": "انتهى سريان الوصفة {rx} في {date}.",
     "Prescription {rx} was changed after it was dispensed. Enter a new one.": "عُدّلت الوصفة {rx} بعد صرفها. أدخل وصفة جديدة.",
     "Prescription {rx} is held by an unpaid sale. If voided, the pharmacist in charge frees it on the Desk.":
-        "الوصفة {rx} محجوزة لبيع لم يُدفع. إذا أُلغي ذلك البيع، يحرّرها الصيدلي المسؤول على Desk.",
-    "Prescription {rx} is on order {order}: hand that over, or cancel it.": "الوصفة {rx} مرتبطة بالطلبية {order}: سلّمها أو ألغِها.",
+        "الوصفة {rx} محجوزة لبيع لم يُدفع. إذا أُلغي ذلك البيع، يفكّ حجزها الصيدلي المسؤول على Desk.",
+    "Prescription {rx} is on order {order}: hand that over, or cancel it.": "الوصفة {rx} مرتبطة بالطلبية {order}: سلّم الطلبية أو ألغِها.",
     "Prescription {rx} has nothing left to dispense.": "لم يتبقَّ في الوصفة {rx} شيء للصرف.",
     "Prescription {rx} names more than one drug; this class allows one per prescription.":
         "في الوصفة {rx} أكثر من دواء، وهذه الفئة تسمح بدواء واحد لكل وصفة.",
@@ -94,7 +94,7 @@ AR = {
     "needs directions for use.": "يتطلب تعليمات الاستعمال.",
     "The patient's order {order} uses up the limit: hand that over instead, or cancel it. ({schedule})":
         "طلبية المريض {order} تستنفد الحد المسموح: سلّمها بدلًا من هذا، أو ألغِها. ({schedule})",
-    "The patient has reached the limit for {schedule} until {date}.": "بلغ المريض الحد المسموح لـ {schedule} حتى {date}.",
+    "The patient has reached the limit for {schedule} until {date}.": "بلغ المريض الحد المسموح لـ {schedule}. يمكنه الشراء مجددًا من {date}.",
     # the dose, at the scan
     "{rx} of {day} {month} {year}": "{rx} بتاريخ {day} {month} {year}",
     "Jan": "يناير", "Feb": "فبراير", "Mar": "مارس", "Apr": "أبريل", "May": "مايو", "Jun": "يونيو", "Jul": "يوليو",
@@ -107,38 +107,39 @@ AR = {
     # the Records Officer's two buttons
     "Pharmacy counter": "كاونتر الصيدلية",
     "This erasure cannot be read. Reload the page.": "تعذّرت قراءة سجل المحو هذا. أعد تحميل الصفحة.",
-    "This erasure is done. Make a new one for the patients due now.": "اكتمل هذا المحو. أنشئ سجلًا جديدًا للمرضى المستحقين الآن.",
+    "This erasure is done. Make a new one for the patients due now.": "اكتمل هذا المحو. أنشئ سجلًا جديدًا للمرضى المستحقين للمحو الآن.",
     "This erasure has begun: press Erase these patients to finish it, or make a new one.":
-        "بدأ هذا المحو: اضغط «محو هؤلاء المرضى» لإكماله، أو أنشئ سجلًا جديدًا.",
+        "بدأ هذا المحو: اضغط «محو بيانات هؤلاء المرضى» لإكماله، أو أنشئ سجلًا جديدًا.",
     "Set Keep a patient's records for (years) in Pharmacy counter settings first: the longest period your pharmacy law sets.":
         "حدّد أولًا «مدة حفظ سجلات المريض (بالسنوات)» في إعدادات كاونتر الصيدلية: أطول مدة يحددها قانون الصيدلة لديك.",
     "None of the {n} oldest patients is due: each has a record dated on or after {date}.":
-        "لا أحد مستحق من أقدم المرضى ({n}): لكل منهم سجل بتاريخ {date} أو بعده.",
-    "No patient is due: everyone has a record dated on or after {date}.": "لا يوجد مرضى مستحقون: لكل مريض سجل بتاريخ {date} أو بعده.",
+        "لا أحد مستحق للمحو من أقدم المرضى ({n}): لكل منهم سجل بتاريخ {date} أو بعده.",
+    "No patient is due: everyone has a record dated on or after {date}.": "لا يوجد مرضى مستحقون للمحو: لكل مريض سجل بتاريخ {date} أو بعده.",
     "1 patient with no record since {date}, listed here. ": "أُدرج هنا مريض واحد بلا أي سجل منذ {date}. ",
     "{n} patients with no record since {date}, listed here. ": "أُدرج هنا المرضى الذين ليس لهم سجل منذ {date}، وعددهم {n}. ",
     "Erase them, then make a new erasure for the rest. ": "امحُ بياناتهم، ثم أنشئ سجل محو جديدًا للباقين. ",
-    "Check the list, then press Erase these patients.": "راجع القائمة، ثم اضغط «محو هؤلاء المرضى».",
-    "List the patients due first.": "اضغط «إدراج المرضى المستحقين» أولًا.",
+    "Check the list, then press Erase these patients.": "راجع القائمة، ثم اضغط «محو بيانات هؤلاء المرضى».",
+    "List the patients due first.": "اضغط «إدراج المرضى المستحقين للمحو» أولًا.",
     "This erasure is done.": "اكتمل هذا المحو.",
     "Type your destruction record (the minutes, the inspector present).": "اكتب بيانات محضر الإتلاف لديك (المحضر، والمفتش الحاضر).",
     "Erased 1 patient, but the erasure record could not be saved: press Erase these patients again.":
-        "مُحيت بيانات مريض واحد، لكن تعذّر حفظ سجل المحو: اضغط «محو هؤلاء المرضى» مرة أخرى.",
+        "مُحيت بيانات مريض واحد، لكن تعذّر حفظ سجل المحو: اضغط «محو بيانات هؤلاء المرضى» مرة أخرى.",
     "Erased {n} patients, but the erasure record could not be saved: press Erase these patients again.":
-        "عدد المرضى الذين مُحيت بياناتهم: {n}، لكن تعذّر حفظ سجل المحو: اضغط «محو هؤلاء المرضى» مرة أخرى.",
+        "عدد المرضى الذين مُحيت بياناتهم: {n}، لكن تعذّر حفظ سجل المحو: اضغط «محو بيانات هؤلاء المرضى» مرة أخرى.",
     "Erased 1 patient.": "مُحيت بيانات مريض واحد.",
     "Erased {n} patients.": "عدد المرضى الذين مُحيت بياناتهم: {n}.",
-    "{n} kept: each row says why.": "لم تُمحَ بيانات {n}: السبب في كل صف.",
+    "{n} kept: each row says why.": "عدد المرضى الذين لم تُمحَ بياناتهم: {n}. السبب في كل صف.",
     "iVendNext refused a read or a delete, so {n} wait: press Erase again.":
         "رفض iVendNext قراءة أو حذفًا، والمتبقي {n}: اضغط زر المحو مرة أخرى.",
-    "{n} still to do: press Erase these patients again.": "المتبقي {n}: اضغط «محو هؤلاء المرضى» مرة أخرى.",
+    "{n} still to do: press Erase these patients again.": "المتبقي {n}: اضغط «محو بيانات هؤلاء المرضى» مرة أخرى.",
     "A copy of each stays in Deleted Documents until your System Manager deletes it.":
         "تبقى نسخة من كل سجل في المستندات المحذوفة إلى أن يحذفها مدير النظام.",
+    # read back from a record: keep the old words in ``every`` if you ever change these
     "Erased": "مُحي",
     "Kept: a record dated {day} is inside the period": "لم يُمحَ: له سجل بتاريخ {day} ضمن مدة الحفظ",
     "Kept: a record with no date is inside the period": "لم يُمحَ: له سجل بلا تاريخ، ويُعدّ ضمن مدة الحفظ",
     "Kept: clear the five (moved) fields on the customer, then list them on a new erasure":
-        "لم يُمحَ: امسح الحقول الخمسة المعلّمة (نُقل) في سجل العميل، ثم أدرجه في سجل محو جديد",
+        "لم يُمحَ: أفرغ الحقول الخمسة المعلّمة (نُقل) في سجل العميل، ثم أدرجه في سجل محو جديد",
     "The app has not been given its user's key yet: press Connect again on its installed version.":
         "لم يتسلّم التطبيق مفتاح مستخدمه بعد: اضغط Connect مرة أخرى في نسخته المثبّتة.",
     "iVendNext could not be read, so nothing was changed. Try again.": "تعذّرت القراءة من iVendNext، فلم يتغير شيء. حاول مرة أخرى.",

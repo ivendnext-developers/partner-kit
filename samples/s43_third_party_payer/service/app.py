@@ -169,7 +169,8 @@ REMIT_LINES = ["idx", "name", "claim_ref", "paid", "rejected", "reason", "expect
 # what the month's count reads of a payer sale and of its payer record
 USED_SALES = ["name", "posting_date", "is_return", LINK]
 USED_RECORDS = ["name", "sale_doctype", "sale", *(DOOR[k] for k in ("payer", "claim_ref", "line_payer", "line_back", "journal")), "back_billed"]
-LANGUAGE_S = HOUR       # a site's own language is read again after so long
+LANGUAGE_S, LANGUAGE_WAIT, LANGUAGE_AGAIN = HOUR, 0.8, 60      # a site's own language is read again after so long; a sale waits for the read this
+                                                             # long at most, and after a read that failed none is made for a minute
 NO_END = "9999-12-31"   # a cover with no end date: the door takes a date
 SALES = {"sale.booked": "POS Invoice", "return.booked": "POS Invoice", "invoice.booked": "Sales Invoice"}
 
@@ -264,7 +265,8 @@ class ShopApi:
         return out["data"]
 
     def get_one(self, url, key, doctype, name) -> dict:
-        out = self._call(url, key, "GET", "/api/resource/" + _q(doctype) + "/" + _q(name)).get("data")
+        """The site's settings, for its language: a short wait, since a sale stands behind it."""
+        out = self._call(url, key, "GET", "/api/resource/" + _q(doctype) + "/" + _q(name), wait=LANGUAGE_WAIT).get("data")
         return out if isinstance(out, dict) else {}
 
     def insert(self, url, key, doctype, doc):
@@ -446,6 +448,7 @@ class Service:
             except KeyRefused:
                 lang = ""
             except ShopUnreadable:
+                self.languages[shop["url"]] = (self.now() - LANGUAGE_S + LANGUAGE_AGAIN, lang)
                 return lang
             self.languages[shop["url"]] = (self.now(), lang)
         return lang

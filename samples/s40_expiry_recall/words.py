@@ -157,7 +157,7 @@ AR = {
     "Given back on a till day still open: {stores}. After the day's close press Move to quarantine, then Prepare the disposal.":
         "أُرجع في يوم عمل ما زال مفتوحًا: {stores}. بعد إغلاق يوم العمل اضغط «النقل إلى الحجر»، ثم «تجهيز الإتلاف».",
     "No stock of these lots is left, so there is nothing to destroy.": "لم يبقَ مخزون من هذه التشغيلات، فلا شيء لإتلافه.",
-    " Taken off the stock by {entries}.": " أخرجته من المخزون: {entries}.",
+    " Taken off the stock by {entries}.": " أُخرج من المخزون بالقيد: {entries}.",
     "{record} is open: its visit is recorded, so press Make stock entry.": "السجل {record} مفتوح أمامك: سُجّلت زيارته، فاضغط «إنشاء قيد المخزون».",
     "{record} is open, at {stage}: Make stock entry shows only at Visit recorded.":
         "السجل {record} مفتوح أمامك في حالة {stage}: لا يظهر «إنشاء قيد المخزون» إلا في حالة «سُجّلت الزيارة».",

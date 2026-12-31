@@ -24,6 +24,8 @@ RX, SV, SU = "rxrules.py", "service/app.py", "substitutes.py"
 
 CANARIES = [
     # the reader's language
+    ("the dose is said in the call's language", SV, '            words.listen(body)\n            ctx = rxrules.scan_context', '            ctx = rxrules.scan_context',
+     "test_words.InArabic.test_the_dose_at_the_scan_too"),
     ("a check is answered in the call's language", SV, "            words.listen(body)\n            ctx = rxrules.sale_context", "            ctx = rxrules.sale_context",
      "test_words.InArabic.test_each_call_is_answered_in_its_own_language"),
     ("each kept patient is written in the presser's language", SV, "initializer=words.speak, initargs=(words.spoken(),)", "initializer=None",

@@ -110,8 +110,9 @@ With manifest 0.7.0.
 
 - **The app speaks Arabic.** Its records, help texts, buttons and sale details carry Arabic in the manifest (`translations`), and the service answers each check, scan and button in the language the till or Desk sends with the call (`lang`). A language with no words reads English, as before.
 - The sentences and their Arabic are in `words.py`. To add a language, add its map there and its entry in the manifest; `tests/test_words.py` fails while a sentence is missing.
-- What stays as it was typed or stored: a drug schedule's own name, the summary of a dispensing, and the wording printed on the dispensing label's layout, which is the retailer's to change.
-- No new right. Move the service first: it answers a site that has not updated as before. In a copy, take `words.py` (new; name it in app.json's `package`), `rxrules.py`, `service/`, `tests/`, `Dockerfile` and the manifest's `translations`. The `Dockerfile` now also copies `substitutes.py`, without which 1.6.0 did not start in a container.
+- Two English sentences changed: *List patients due* names *Pharmacy counter settings* as the menu does, and a patient kept for a record with no date is told so plainly.
+- What stays as it was typed or stored: a drug schedule's own name, the summary of a dispensing, the two e-mails about a licence that ends, and the wording printed on the dispensing label's layout, which is the retailer's to change.
+- No new right. Move the service first: it answers a site that has not updated too, in Arabic to a user who reads Arabic; for a user who reads English nothing changes. In a copy, take `words.py` (new; name it in app.json's `package`), `rxrules.py`, `service/`, `tests/`, `Dockerfile` and the manifest's `translations`. The `Dockerfile` now also copies `substitutes.py`, without which 1.6.0 did not start in a container.
 
 ### 1.6.0
 

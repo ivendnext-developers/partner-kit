@@ -57,7 +57,7 @@ AR = {
     "{plan} pays nothing on this sale: the customer pays it all.": "لا تدفع الخطة {plan} شيئًا من هذا البيع: يدفعه العميل كله.",
     "{plan} covers {limit} of {item} for one customer{days}: the customer pays the rest.":
         "تغطي الخطة {plan} من {item} للعميل الواحد{days}: {limit}. ويدفع العميل الباقي.",
-    " in {n} days": " خلال {n} يومًا",
+    " in {n} days": " (المدة بالأيام: {n})",
     "{more} more of {item} to buy on {plan} before one is free: the customer pays it.":
         "المتبقي شراؤه من {item} على الخطة {plan} قبل المجاني: {more}. يدفع العميل هذا.",
     "The next {item} is free on {plan}: the customer pays this one.": "عبوة {item} التالية مجانية على الخطة {plan}: يدفع العميل هذه.",
@@ -83,7 +83,9 @@ AR = {
     # a claim
     "Ready": "جاهزة", "Incomplete": "غير مكتملة", "Submitted": "مُرسَلة", "Accepted": "مقبولة", "Rejected": "مرفوضة",
     "Resubmitted": "أُعيد إرسالها", "Paid": "مدفوعة", "Short paid": "مدفوعة دون المستحق", "Billed to patient": "محمَّلة على المريض",
-    "Returned": "مُرتجَعة", "Unmatched": "غير مُطابَق",
+    "Returned": "مُرتجَعة",
+    # read back from a record: keep the old words in ``every`` if you ever change this
+    "Unmatched": "غير مُطابَق",
     "no plan member when the claim was made (its number ended in {label})": "لم يوجد مستفيد عند إنشاء المطالبة (كان رقمه ينتهي بـ {label})",
     "the member number": "رقم العضوية",
     "the card serial number": "الرقم التسلسلي للبطاقة",
@@ -149,20 +151,20 @@ AR = {
     ", already billed to the customer: check it": "، وقد حُمّلت على العميل من قبل: راجعها",
     # Settle as it stands, Bill to the customer
     "Nothing was billed: {why}. Check the claim, then press again if it is still to bill.":
-        "لم يُحمَّل شيء: {why}. راجع المطالبة، ثم اضغط مرة أخرى إن كان لا بد من تحميلها.",
+        "لم يُحمَّل شيء: {why}. راجع المطالبة، ثم اضغط مرة أخرى إذا كان تحميلها ما زال مطلوبًا.",
     "Nothing was settled: {why}. Check the claim, then press again if it is still to settle.":
-        "لم تُسوَّ المطالبة: {why}. راجعها، ثم اضغط مرة أخرى إن كان لا بد من تسويتها.",
+        "لم تُسوَّ المطالبة: {why}. راجعها، ثم اضغط مرة أخرى إذا كانت تسويتها ما زالت مطلوبة.",
     "Nothing was billed: {remittance} has a line for this claim that is not matched as it stands now. Open {remittance}, press Match, "
     "then press again if it is still to bill.":
-        "لم يُحمَّل شيء: في {remittance} سطر لهذه المطالبة لم يُطابَق بوضعه الحالي. افتح {remittance} واضغط «مطابقة»، ثم اضغط مرة أخرى إن كان لا بد من تحميلها.",
+        "لم يُحمَّل شيء: في {remittance} سطر لهذه المطالبة لم يُطابَق بوضعه الحالي. افتح {remittance} واضغط «مطابقة»، ثم اضغط مرة أخرى إذا كان تحميلها ما زال مطلوبًا.",
     "Nothing was settled: {remittance} has a line for this claim that is not matched as it stands now. Open {remittance}, press Match, "
     "then press again if it is still to settle.":
-        "لم تُسوَّ المطالبة: في {remittance} سطر لها لم يُطابَق بوضعه الحالي. افتح {remittance} واضغط «مطابقة»، ثم اضغط مرة أخرى إن كان لا بد من تسويتها.",
+        "لم تُسوَّ المطالبة: في {remittance} سطر لها لم يُطابَق بوضعه الحالي. افتح {remittance} واضغط «مطابقة»، ثم اضغط مرة أخرى إذا كانت تسويتها ما زالت مطلوبة.",
     "Only a short-paid claim is settled as it stands.": "لا تُسوّى على حالها إلا المطالبة المدفوعة دون المستحق.",
     "Your POS app has no payer door yet: nothing was billed.": "إصدار نقطة البيع لديك لا يدعم الجهة الدافعة بعد: لم يُحمَّل شيء.",
     "Nothing was billed: {why}": "لم يُحمَّل شيء: {why}",
     "The payer door refused it.": "رفضته نقطة البيع.",
-    "The payer door booked nothing: the claim is unchanged.": "لم يُقيَّد شيء في نقطة البيع: المطالبة لم تتغير.",
+    "The payer door booked nothing: the claim is unchanged.": "لم يُرحَّل شيء في نقطة البيع: المطالبة لم تتغير.",
     "{amount} is owed by the customer again, on their own sale.": "أصبح {amount} مستحقًا على العميل من جديد، على البيع الخاص به.",
     "No key from this shop has reached this app yet. Check that the app's user has its key and, if the site could not reach the app, or a key was "
     "lost or changed, press Connect again.":

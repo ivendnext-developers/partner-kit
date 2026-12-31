@@ -16,11 +16,14 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.dirname(HERE)
 sys.path[:0] = [HERE, SAMPLE, os.path.join(SAMPLE, "service")]
+import rxrules as R  # noqa: E402
 import words  # noqa: E402
 from words import say  # noqa: E402
 import app  # noqa: E402
 import test_service as T  # noqa: E402
 
+# the sentences that reach ``say`` by a name: every table and constant of them
+BY_NAME = [R.ID_REFUSAL, *(w for _, _, w in R.IDENTITY), R.KEPT_NEWER, R.KEPT_UNDATED, R.KEPT_MOVED, R.ERASED_ROW, R.COPIES_KEPT, *R.MONTHS]
 FILES = ("rxrules.py", "service/app.py")
 AR = re.compile(r"[\u0600-\u06ff]")
 
@@ -49,7 +52,7 @@ class Words(unittest.TestCase):
         for name in FILES:
             with open(os.path.join(SAMPLE, name), encoding="utf-8") as f:
                 self.assertNotIn("].format(", f.read(), name)         # a sentence of a table that never went through ``say``
-        self.assertEqual(sorted(here - set(words.AR)), [])
+        self.assertEqual(sorted((here | set(BY_NAME)) - set(words.AR)), [])
         self.assertEqual(sorted(set(words.AR) - texts), [])
 
     def test_the_arabic_holds_the_same_values(self):
@@ -72,6 +75,17 @@ class Words(unittest.TestCase):
             by = {t["language"]: t["words"] for t in json.load(f)["translations"]}
         self.assertEqual(sorted(set(by["en"]) - set(by["ar"])), [])
         self.assertEqual([k for k, v in by["ar"].items() if not AR.search(v)], [])
+
+    def test_every_text_a_form_or_a_dialog_shows_has_its_arabic(self):
+        with open(os.path.join(SAMPLE, "manifest.json"), encoding="utf-8") as f:
+            m = json.load(f)
+        fields = [x for d in m["doctypes"] for x in d["fields"]] + m.get("custom_fields", [])
+        dialogs = m.get("desk_actions", []) + [i for a in m.get("desk_actions", []) for i in a.get("inputs") or []]
+        shown = {x.get(k) for x in fields + dialogs + m["doctypes"] for k in ("label", "description", "confirm_text")}
+        shown |= {o for x in fields if x["fieldtype"] == "Select" for o in (x.get("options") or "").split("\n")}
+        ar = next(t["words"] for t in m["translations"] if t["language"] == "ar")
+        plain = re.compile(r"GTIN|[DMY]+([/.-][DMY]+)*")          # a code and the date patterns read the same in every language
+        self.assertEqual(sorted(t for t in shown - {None, ""} if t not in ar and not plain.fullmatch(t)), [])
 
     def test_a_language_with_no_words_and_no_language_at_all_are_english(self):
         for lang in ("", None, "fr", "en-GB"):
@@ -96,6 +110,15 @@ class InArabic(T.Base):
             self.assertEqual(bool(AR.search(why)), arabic, why)
             self.assertLessEqual(len(why), 140)
         self.assertEqual(why, "السطر 1: AMOX: يتطلب وصفة طبية. أضف رقم الوصفة في «تفاصيل البيع».")
+
+    def test_the_dose_at_the_scan_too(self):
+        svc = T.app.Service(dict(T.CONF, IVN_SECRET_DOSE="secret-dose"), api=self.shop, now=lambda: T.NOW)
+        self.shop.prescription("RX1", "Ann", "AMOX", 21)
+        next(x for x in self.shop.rows(f"{T.P} Prescription Item"))["directions"] = "1 a day"
+        for lang, arabic in (("ar", True), ("en", False)):
+            raw = json.dumps({"point": "capture/1", "context": {"v": 1, "event": "scan", "lang": lang, "customer": "Ann", "operator": "ph@shop", "line": {"item_code": "AMOX"}}}).encode()
+            out = svc.handle("POST", "/rxc/dose", T.sign(raw, "secret-dose"), raw)[1]
+            self.assertEqual(bool(AR.search(out["message"])), arabic, out)
 
     def test_a_refusal_at_its_longest_is_whole(self):
         """A code of 24 characters, a prescription's own number and a date: nothing is cut at the till's 140."""

@@ -68,7 +68,8 @@ ivn try
 With manifest 0.5.0.
 
 - **The app speaks Arabic.** Its records, help texts, buttons and two printed sheets carry Arabic in the manifest (`translations`), and the service answers each check and button in the language Desk sends with the call (`lang`). A language with no words reads English, as before.
-- What the app writes for people to read (*What the app did* on a lot, a worklist's *When* and *Lot's price*, the ERP connector's check fields) is in the language of whoever pressed. A status, a depth and an action are stored as before and shown in the reader's language.
+- What the app writes for people to read (*What the app did* on a lot, a worklist's *When* and *Lot's price*, the ERP connector's check fields) is in the language of whoever pressed. A status, a depth and an action are stored as before and shown in the reader's language. The e-mail about a recall due tomorrow stays in English.
+- The recall sheet is headed *Recall notice*, says *Blocked on* and *What the app did*, and both sheets print the app's own words where the site has another sense for one (*Recall*, *Received*, *Store*).
 - The sentences and their Arabic are in `words.py`. To add a language, add its map there and its entry in the manifest; `tests/test_words.py` fails while a sentence is missing.
 - No new right. Move the service first. In a copy, take `words.py` (new; name it in app.json's `package`), `recall.py`, `service/app.py`, `tests/`, and the manifest's `translations` and `print_formats`.
 
