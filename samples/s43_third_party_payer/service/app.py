@@ -151,10 +151,10 @@ RECORD_FIELDS = [DOOR[k] for k in ("payer", "plan", "member", "claim_ref", "pres
 RECORD_LINES = ["idx", "line"] + [DOOR[k] for k in ("line_payer", "line_patient", "line_qty", "line_gtin", "line_back")]
 # the app's own records that this service writes back, by every field it uses. A save clears a line's field that is sent without
 # its value, so a field you add to a claim's or a remittance's lines goes here too (test_manifest.py holds both lists).
-ASKING, WAITING, APPROVED, REFUSED, USED, TO_CLOSE, CLOSED = APPROVAL_STATUSES = (
-    "Asking", "Waiting", "Approved", "Refused", "Used", "To close", "Closed")
+ASKING, WAITING, APPROVED, REFUSED, USED, TO_CLOSE, CLOSED, MOVED = APPROVAL_STATUSES = (
+    "Asking", "Waiting", "Approved", "Refused", "Used", "To close", "Closed", "Moved")
 LINK_FIELDS = ["name", "kind", "insurer_code", "address", "service_key"]
-APPROVAL_FIELDS = ["name", "status", "link", "approval_number", "request", "ask", "basis", "asked_at", "answer", "digits", "told", "modified"]
+APPROVAL_FIELDS = ["name", "status", "link", "asked_as", "approval_number", "request", "ask", "basis", "asked_at", "answer", "digits", "told", "modified"]
 CLAIM_FIELDS = [*K.FILE_HEAD, "incomplete_reason", "rejection_reason", "billed_back"]
 CLAIM_LINES = ["idx", "name", *K.LINE_FIELDS, "returned_qty", "payer_back"]
 SINCE_090, SINCE_080, SINCE_054 = {"approval", "held"}, {"units", "free_units", "copay_percent", "no_copay"}, {"line_no"}     # fields an older store does not have
@@ -545,8 +545,10 @@ class Service:
              "lines": [{"line": l["line_id"], **{k: l.get(k) for k in ("item_code", "gtin", "uom", "conversion_factor", "amount_minor")}, "qty": asked[l["line_id"]]["covered_qty"],
                         "payer_share_minor": asked[l["line_id"]]["payer_share_minor"]} for l in body["lines"] if l["line_id"] in asked]}
         basis = hashlib.sha256(json.dumps([link["name"], q], sort_keys=True, default=str).encode()).hexdigest()
-        now, state, same = int(self.now()), (held or {}).get("status"), (held or {}).get("basis") == basis
-        name = self.dt("Approval")
+        now, name = int(self.now()), self.dt("Approval")
+        who = {"claim_ref": answer["claim_ref"], "payer": answer["payer"], "plan": answer["plan"], "customer": body["customer"], "link": link["name"]}
+        held = held or self.taken_over(shop, who)
+        state, same = (held or {}).get("status"), (held or {}).get("basis") == basis
         if same and state == APPROVED:
             if now - int(held["asked_at"]) > TOUCH_S:
                 self._write(shop, held, asked_at=now)
@@ -556,14 +558,13 @@ class Service:
         live = held if state in (ASKING, WAITING, APPROVED) else {}        # what the insurer may still hold of this sale
         if ASK_BY - self._gone() < ASK_LEAST + 0.2:            # nothing is written for a question there is no time to ask
             raise ShopUnreadable("too slow")
-        first = {"status": ASKING, "link": link["name"], "ask": ask, "basis": basis, "asked_at": now, "digits": body["currency_exponent"], "request": "", "said": "",
+        first = {"status": ASKING, "ask": ask, "basis": basis, "asked_at": now, "digits": body["currency_exponent"], "request": "", "said": "",
                  "approval_number": live.get("approval_number") or ""}
         if held and not again:
             self._write(shop, held, **first)
-        elif not held and self.api.insert(shop["url"], shop["key"], name, first | {
-                "claim_ref": answer["claim_ref"], "payer": answer["payer"], "plan": answer["plan"], "customer": body["customer"]}).get("duplicate"):
+        elif not held and self.api.insert(shop["url"], shop["key"], name, first | who | {"asked_as": answer["claim_ref"]}).get("duplicate"):
             raise ShopUnreadable("this sale is being asked about already")
-        said = self.side(shop, link).ask({"sale": answer["claim_ref"], "ask": ask, "date": body["date"], "store": body.get("store"),
+        said = self.side(shop, link).ask({"sale": (held or {}).get("asked_as") or answer["claim_ref"], "ask": ask, "date": body["date"], "store": body.get("store"),
                                           "approval": live.get("approval_number") or None, "request": live.get("request") or None if again else None, **q}, min(ASK_MOST, ASK_BY - self._gone()))
         if said is None:
             raise InsurerSilent("the insurer gave no clear answer")
@@ -580,6 +581,22 @@ class Service:
                     "said": "; ".join(f"{k}: {l.sentence}" for k, l in said.lines.items() if l.sentence)}
         self.api.update(shop["url"], shop["key"], name, answer["claim_ref"], new, wait=max(SAID_BY - self._gone(), 0.4))
         return out
+
+    def taken_over(self, shop, who) -> dict | None:
+        """The last question for this customer that no booked sale used, now this sale's own, or None. The till gives a sale a new
+        reference when it is taken up from hold, or sent to another till: without this, the insurer would be asked afresh, and have two
+        approvals for one patient. The insurer goes on knowing it by the reference it was first asked with (``asked_as``)."""
+        kind = self.dt("Approval")
+        last = next(iter(self._list(shop, kind, APPROVAL_FIELDS, [["customer", "=", who["customer"]], ["link", "=", who["link"]]], 1, "creation desc")), None)
+        if not last or last["status"] not in (ASKING, WAITING, APPROVED, MOVED) or self.sales_of(shop, [last["name"]]):
+            return None
+        if last["status"] != MOVED:         # a moved one that is the last was cut off here: it is taken over again
+            self._write(shop, last, status=MOVED)
+        mine = {k: v for k, v in last.items() if k not in ("name", "modified", "told")} | who | {"status": last["status"] if last["status"] != MOVED else ASKING}
+        got = self.api.insert(shop["url"], shop["key"], kind, mine).get("data")
+        if not got:
+            raise ShopUnreadable("this sale is being asked about already")
+        return {**mine, "name": got["name"], "modified": got["modified"]}
 
     def _gone(self) -> float:
         t0 = getattr(self.local, "t0", None)
@@ -652,7 +669,7 @@ class Service:
         if a["status"] != TO_CLOSE:
             self._write(shop, a, status=TO_CLOSE)
         link = links.get(a.get("link"))
-        if not link or not self.side(shop, link).cancel(seconds=TELL_S, sale=a["name"], ask=int(a["ask"]), approval=a.get("approval_number") or None):
+        if not link or not self.side(shop, link).cancel(seconds=TELL_S, sale=a["asked_as"], ask=int(a["ask"]), approval=a.get("approval_number") or None):
             raise InsurerSilent("the insurer was not told of a sale not used")
         now = self._fields(shop, self.dt("Approval"), a["name"], ["name", "status", "ask", "modified"])
         if now and (now["status"], int(now["ask"])) == (TO_CLOSE, int(a["ask"])):       # else the till has asked again since
@@ -676,7 +693,7 @@ class Service:
         paid = sum(l[0] for l in json.loads(a.get("answer") or "{}").values())
         back = sum(minor(r.get(DOOR["line_back"])) for r in self._list(shop, RECORD, ["name", DOOR["line_back"]], [[DOOR["claim_ref"], "=", a["name"]]]))
         link = links.get(a.get("link"))
-        if lines and (not link or not self.side(shop, link).returned(seconds=TELL_S, sale=a["name"], ask=int(a["ask"]), approval=a["approval_number"], **{"return": name},
+        if lines and (not link or not self.side(shop, link).returned(seconds=TELL_S, sale=a["asked_as"], ask=int(a["ask"]), approval=a["approval_number"], **{"return": name},
                                                                     lines=lines, back_minor=sum(l["back_minor"] for l in lines), left_minor=max(paid - back, 0))):
             raise InsurerSilent("the insurer was not told of a return")
         self._write(shop, a, told="\n".join(filter(None, [a.get("told"), name])))

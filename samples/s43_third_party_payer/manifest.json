@@ -646,9 +646,9 @@
      "fieldname": "status",
      "fieldtype": "Select",
      "label": "Status",
-     "options": "Asking\nWaiting\nApproved\nRefused\nUsed\nTo close\nClosed",
+     "options": "Asking\nWaiting\nApproved\nRefused\nUsed\nTo close\nClosed\nMoved",
      "in_list_view": 1,
-     "description": "Used: its sale is booked. To close: the sale was cancelled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows.",
+     "description": "Used: its sale is booked. To close: the sale was cancelled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows. Moved: the sale was taken up from hold, and a later approval carries it.",
      "read_only": 1
     },
     {
@@ -696,7 +696,8 @@
      "label": "Customer",
      "options": "Customer",
      "in_list_view": 1,
-     "read_only": 1
+     "read_only": 1,
+     "search_index": 1
     },
     {
      "fieldname": "sale_doctype",
@@ -714,6 +715,12 @@
      "fieldname": "told",
      "fieldtype": "Small Text",
      "label": "Returns the insurer was told of",
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked_as",
+     "fieldtype": "Data",
+     "label": "Reference the insurer knows",
      "read_only": 1
     },
     {

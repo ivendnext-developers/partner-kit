@@ -48,7 +48,7 @@ The app sends each call as a POST of JSON to your https address: `⟨address⟩/
 
 | Key | What it is |
 |---|---|
-| `sale`, `ask` | the question's name. The same two are the same question. A higher `ask` for a sale is a new question, because the lines, the member or the prescription changed |
+| `sale`, `ask` | the question's name. The same two are the same question. A higher `ask` for a sale is a new question, because the lines, the member or the prescription changed. A sale taken up from hold keeps its name |
 | `approval` | the number you gave this sale before and that this question replaces; `null` when there is none |
 | `request` | your own number from an answer *waiting* to this same question; else `null` |
 | `prescription` | what the store's payer settings send; `null` when they send none |
@@ -113,5 +113,6 @@ To try the store's side with no service at all, choose the *Kind* **Practice ins
 - **A diagnosis is not sent,** nor the patient's name or date of birth. If your insurer needs one, change `service/app.py` (`approve`) in a copy of the sample.
 - **One insurer for a plan.** Two insurers on one sale are not supported.
 - **A refusal can be asked again** with another press of **Payer**: it is a new question. A part approval is kept while the lines stay the same; to ask again, change a line.
+- **One customer at one till at a time.** What is asked for a customer takes the place of an approval of theirs that no sale has used.
 - **A sale on hold for more than an hour** loses its approval and is asked again when the cashier takes it up. One that is still *waiting* keeps its place for a day.
 - **Never offline,** as every payer sale is.

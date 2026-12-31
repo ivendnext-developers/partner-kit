@@ -197,6 +197,51 @@ class OverHttp(Linked):
         self.ask()                                          # and back again: the first approval is gone, so it is a question of its own
         self.assertEqual(([q["ask"] for q in self.asked()], self.insurer.open()), ([1, 2, 3], {f"GEN-INS-{SALE}": "KM-000003"}))
 
+    def test_a_sale_taken_up_from_hold_has_a_new_reference_and_keeps_its_approval(self):
+        """As the till does it: the held sale comes back under another ``sale_ref``."""
+        first = self.ask()[1]
+        out = self.ask(sale_ref="TAKEN-UP")[1]
+        self.assertEqual((out["code"], out["claim_ref"], self.shares(out), len(self.asked())), (first["code"], "GEN-INS-TAKEN-UP", self.shares(first), 1))
+        self.assertEqual([(a["status"], a["asked_as"]) for a in self.shop.rows(A)], [("Moved", f"GEN-INS-{SALE}"), ("Approved", f"GEN-INS-{SALE}")])
+        out = self.ask(sale_ref="AGAIN", lines=[dict(LINES[0], qty=1, amount=120), LINES[1]])[1]        # held once more, and a pack taken off
+        self.assertEqual([(q["sale"], q["ask"], q["approval"]) for q in self.asked()][1:], [(f"GEN-INS-{SALE}", 2, "KM-000001")])
+        self.assertEqual(self.insurer.open(), {f"GEN-INS-{SALE}": "KM-000002"})
+        self.book("AGAIN", out)
+        self.give_back("RET-1", "L2", 2, "-36.80", sale="AGAIN")
+        self.clock[0] += 2 * HOUR
+        self.assertEqual(self.tell(), {"used": 1, "closed": 0, "returns": 1, "left": 0})        # neither of the moved ones is closed
+        self.assertEqual((self.asked("cancel"), self.asked("return")[0]["sale"]), ([], f"GEN-INS-{SALE}"))
+
+    def test_an_insurer_still_deciding_goes_on_while_the_sale_is_on_hold(self):
+        self.member("GEN-02")
+        self.ask()
+        self.clock[0] += 21
+        self.assertEqual(self.ask(sale_ref="TAKEN-UP")[1]["code"], "approval:KM-000001")
+        self.assertEqual([(q["sale"], q["ask"], q["request"]) for q in self.asked()], [(f"GEN-INS-{SALE}", 1, None), (f"GEN-INS-{SALE}", 1, "RQ-1")])
+
+    def test_a_second_sale_to_the_same_patient_is_a_question_of_its_own(self):
+        """The first is booked, and the pass has not noted it yet."""
+        self.book()
+        self.assertEqual(self.ask(sale_ref="SECOND")[1]["code"], "approval:KM-000002")
+        self.assertEqual(set(self.insurer.open()), {f"GEN-INS-{SALE}", "GEN-INS-SECOND"})
+
+    def test_a_sale_never_finished_and_taken_up_by_nobody_is_closed_by_the_reference_the_insurer_knows(self):
+        self.ask()
+        self.ask(sale_ref="TAKEN-UP")
+        self.clock[0] += 2 * HOUR
+        self.assertEqual((self.tell()["closed"], self.insurer.open(), self.asked("cancel")[0]["sale"]), (1, {}, f"GEN-INS-{SALE}"))
+
+    def test_a_taking_over_cut_off_half_way_goes_on_at_the_next_press(self):
+        self.ask()
+        insert = self.shop.insert
+
+        def refuse(*a):
+            raise app.ShopUnreadable("timed out")
+        self.shop.insert = refuse
+        self.assertEqual(self.ask(sale_ref="TAKEN-UP")[0], 503)
+        self.shop.insert = insert
+        self.assertEqual((self.ask(sale_ref="TAKEN-UP")[1]["code"], self.insurer.open()), ("approval:KM-000001", {f"GEN-INS-{SALE}": "KM-000001"}))
+
     def test_an_answer_lost_on_the_way_is_the_same_approval_next_time(self):
         self.insurer.mode = "lost"
         self.assertEqual(self.ask()[0], 503)
@@ -251,9 +296,11 @@ class OverHttp(Linked):
         out = self.ask()[1]
         self.takes(out)
         self.assertEqual((self.shares(out), out["lines"][1]["covered_qty"], out["lines"][1]["message"]), ([24000, 1000], 1, "Generic Insurer: one pack a month."))
+        self.shop.rows(A).clear()                           # each a patient of its own
         self.insurer.decide = lambda sale, b: {"state": "approved", "approval": "A2", "lines": [{"line": "L1", "share_minor": 24000}, {"line": "L2", "share_minor": 5000}]}
         out = self.ask(sale_ref="R", rounding_minor=-30)[1]
         self.assertEqual((self.shares(out), out["totals"]["patient_share_minor"]), ([24000, 4970], 30))         # the rounding is the customer's
+        self.shop.rows(A).clear()
         self.insurer.decide = lambda sale, b: {"state": "approved", "approval": "A3", "lines": [{"line": l, "share_minor": 0} for l in ("L1", "L2")]}
         out = self.ask(sale_ref="Z")[1]
         self.assertEqual((out["answer"], out["message"], self.shop.find(A, "GEN-INS-Z")["status"]), ("no_cover", "Generic Insurer did not approve it.", "Refused"))
@@ -285,7 +332,9 @@ class OverHttp(Linked):
         self.ask()
         self.insurer.mode = "up"
         self.member("GEN-02")
-        self.ask(sale_ref="W")
+        self.shop.add("Customer", name="C3")
+        self.shop.add("PP ICP Member", name="m3", customer="C3", plan="Generic Silver", payer="GEN-INS", active=1, member_number="GEN-02")
+        self.ask(sale_ref="W", customer="C3", member="m3")
         self.clock[0] += 2 * HOUR
         self.assertEqual(self.tell()["closed"], 1)
         self.assertEqual((self.held["status"], self.shop.find(A, "GEN-INS-W")["status"]), ("Closed", "Waiting"))
