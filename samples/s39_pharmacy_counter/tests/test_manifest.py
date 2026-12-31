@@ -183,7 +183,7 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual((mark["fieldname"], mark["read_only"]), (f"{PF}_{substitutes.MATCHED}", 1))
         rights = {r["doctype"]: r["rights"] for r in MANIFEST["role_rights"] if r["role"] == f"{P} Integration"}
         self.assertEqual({d: r for d, r in rights.items() if r != ["read"]},
-                         {"Item": ["read", "write"], "Item Alternative": ["read", "write", "create", "delete"]})
+                         {"Item": ["read", "write"], "Item Alternative": ["read", "create", "delete"]})
 
     def test_who_writes_what(self):
         self.assertEqual(perm(f"{P} Pharmacist", "System Manager") & {"write", "create", "delete"}, set())

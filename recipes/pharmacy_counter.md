@@ -75,8 +75,8 @@ the state, so the service that answers presses keeps nothing.
    - **a dispensing label** (`label_layouts`, below) and the three Item fields it prints, `<prefix>_strength`,
      `<prefix>_route` and `<prefix>_storage` (Data);
    - **the same medicine from another maker** (1.6.0): two more Item fields, `<prefix>_ingredients` and `<prefix>_form`; a tick
-     `substitution_allowed` on the drug schedule; a read-only tick on *Item Alternative* that marks your rows; and *write* on Item and all four
-     rights on Item Alternative for your integration role;
+     `substitution_allowed` on the drug schedule; a read-only tick on *Item Alternative* that marks your rows; and *write* on Item and *read*, *create* and
+     *delete* on Item Alternative for your integration role;
    - **the erasure** (below): a keeping period on `<PREFIX> Settings` (`keep_years`, an Int with no default), a record
      type `<PREFIX> Erasure` with a table of patients, and two `desk_action` buttons on it for the Records Officer,
      answered by two `desk_action` subscriptions. The integration role gets *delete* on the patient, the prescription and
@@ -123,8 +123,8 @@ the state, so the service that answers presses keeps nothing.
    - the quantity cap per sale;
    - the prescription: known, this customer's, active, in validity, a fill and quantity left, unchanged since its first
      dispense (a fingerprint);
-   - in place of the medicine prescribed (1.6.0): a line on no prescription that has the facts of one that is, where its schedules tick
-     *Substitution allowed* and a pharmacist sells it. Count it against the prescribed line, and record both names;
+   - in place of the medicine prescribed (1.6.0): a line on no prescription that has the facts of one that is, where its schedules and
+     those of the one prescribed tick *Substitution allowed* and a pharmacist sells it. Count it against the prescribed line, and record both names;
    - the prescription's date: the check refuses prescriptions written on different days in one sale where a date is
      booked or typed. At the till it refuses a typed date that is not the prescription's, and an empty one where the
      schedule ticks *Its register books the prescription's date* (the sentence shows the date to type);

@@ -33,8 +33,8 @@ reference. ``settle`` finds each reservation its order (``matched``), so it coun
 Sales Order still holds, whoever took a line off, at the till or on the Desk. Canceled, it is released at once.
 
 **In place of the medicine prescribed** (1.6.0). Where every schedule of a medicine that asks for a prescription also ticks
-*Substitution allowed*, a pharmacist may sell it for one on the prescription that has the same active ingredients, strength and
-dosage form (``substitutes.key``, ``shop["same"]``). It uses up the prescription's own line, and the dispensing keeps both names.
+*Substitution allowed*, and so does every such schedule of the medicine prescribed, a pharmacist may sell it for one on the
+prescription that has the same active ingredients, strength and dosage form (``substitutes.key``, ``shop["same"]``). It uses up the prescription's own line, and the dispensing keeps both names.
 
 ⛔ No answer moves money or writes a sale: the only record that one writes is the app's own Dispensing.
 
@@ -246,7 +246,7 @@ def schedules_of(records) -> dict:
             "directions": _flag(r.get("needs_directions")),
             "own_sale": _flag(r.get("own_sale_without_rx")), "rx_date": _flag(r.get("register_books_rx_date")),
             "max_occasions": _whole(r.get("max_occasions")), "one_drug": _flag(r.get("one_drug_per_rx")),
-            "substitute": _flag(r.get("substitution_allowed")),
+            "substitute": _flag(r.get("substitution_allowed")), "knows": "substitution_allowed" in r,    # 1.6.0: a site before it has neither tick nor facts
         }
     return out
 
@@ -387,7 +387,7 @@ def strictest(rules: list) -> dict | None:
             "ids": tuple(f for _, f, _ in IDENTITY if any(f in r["ids"] for r in rules)),
             "returnable": all(r["returnable"] for r in asked), "gives_back": all(r["gives_back"] for r in asked),
             "own_sale": any(r["own_sale"] for r in rules), "rx_date": any(r["rx_date"] for r in rules),
-            "substitute": any(r["rx"] for r in rules) and all(r["substitute"] for r in rules if r["rx"])}
+            "bars": any(r["rx"] and not r["substitute"] for r in rules)}         # 1.6.0: a prescription for it is filled with it alone
 
 
 def to_stock(line: dict, items: dict, conversions: dict) -> float | None:
@@ -723,8 +723,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
     ``rules`` (per line, ``strictest`` or ``None``) · ``qty`` (per line, in the stock unit, or ``None``) · ``items`` ·
     ``group_directions`` (per line) · ``walk_in`` (bool) · ``pharmacist`` (the operator's record or ``None``) ·
     ``customer_fields`` · ``rxs`` · ``dispensings`` (the patient's, resolved) · ``returned_from`` (the dispensings of
-    the sale or document a return takes back) · ``same`` (1.6.0: ``{item: key}`` of the lines whose schedules
-    allow it and of the medicines prescribed). From a till of release 27.1.0 (1.4.1): ``back`` (an exchange's goods coming
+    the sale or document a return takes back) · ``same`` (1.6.0: ``{item: key}`` of the lines on no
+    prescription and of the medicines prescribed) and ``barred`` (those of them that a schedule keeps to the medicine prescribed). From a till of release 27.1.0 (1.4.1): ``back`` (an exchange's goods coming
     back: ``(item, stock quantity, rule)``) and ``swap_from`` (the dispensings they came from) · ``instead_of`` (the
     dispensings of the order a change replaces).
 
@@ -838,10 +838,14 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
             break
         found.append(rx)
     # 1.6.0: a line that is on none of these prescriptions, and has the facts of a medicine that is: sold in its place
-    same, listed, instead = shop.get("same") or {}, [it["item"] for x in found for it in x["items"]], {}
+    same, listed, instead, barred = shop.get("same") or {}, [it["item"] for x in found for it in x["items"]], {}, set()
     for x in lines:
         if x["qty"] > 0 and same.get(x["item"]) and x["item"] not in listed:
-            instead.update({x["item"]: n for n in listed[::-1] if same.get(n) == same[x["item"]]})
+            alike = [n for n in listed[::-1] if same.get(n) == same[x["item"]]]
+            may = [n for n in alike if not {n, x["item"]} & (shop.get("barred") or set())]
+            instead.update({x["item"]: n for n in may})
+            if alike and not may:
+                barred.add(x["item"])
     prescribed = lambda item: instead.get(item, item)   # noqa: E731
     for i in rx_lines:
         line, r = lines[i], rules[i]
@@ -851,6 +855,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         if why:
             return _refuse(line, why)
         rx = next((x for x in found if any(it["item"] == prescribed(line["item"]) for it in x["items"])), None)
+        if line["item"] in barred:
+            return _refuse(line, "is not the one prescribed, and its drug schedule allows no other maker's.")
         if not rx:
             return _refuse(line, "is not on the prescription this sale names.")
         if line["item"] in instead and not licensed(shop["pharmacist"], today):
@@ -901,6 +907,8 @@ def decide(ctx: dict, route: str, shop: dict, today: datetime.date, prefix: str)
         if left <= 1e-9:
             return _refuse(line, held or f"Prescription {rx['name']} has nothing left to dispense.")
         want = sum(qty[j] for j in rx_lines if prescribed(lines[j]["item"]) == prescribed(line["item"]))
+        if r["qty_cap"] and want > r["qty_cap"] + 1e-9:         # 1.6.0: two makers' of one medicine are one medicine
+            return _refuse(line, f"No more than {_fmt(r['qty_cap'])} may be sold at once.")
         if want > min(left, per_fill) + 1e-9:
             return _refuse(line, f"Prescription {rx['name']} has only {_fmt(min(left, per_fill))} of this left.")
         fps[rx["name"]] = fp

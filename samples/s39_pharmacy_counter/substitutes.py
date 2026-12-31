@@ -30,7 +30,7 @@ _IN_MG = {"kg": Decimal(1000000), "g": Decimal(1000), "mg": Decimal(1), "mcg": D
 def fold(text) -> str:
     """A typed text, its capitals, spaces, digits and Arabic letter forms read as one."""
     s = unicodedata.normalize("NFKC", text if isinstance(text, str) else "").casefold().translate(_LETTERS)
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")          # the vowel marks
+    s = re.sub("[\u064b-\u0652\u0670]", "", s)                             # the Arabic vowel marks
     return " ".join(re.sub(r"\d", lambda m: str(int(m[0])), s).split())
 
 
@@ -62,13 +62,16 @@ def key(ingredients, strength, form, uom=""):
     if not names or not fold(strength) or not form:
         return None
     each = [amount(p) for p in _strengths(strength, len(names))]
-    said = tuple(sorted(zip(names, each))) if len(each) == len(names) else (tuple(sorted(names)), each[0])
-    return said, form, uom or ""
+    if len(each) == len(names):
+        return tuple(sorted(zip(names, each))), form, uom or ""
+    if len(re.findall(r"\d+(?:[.,]\d+)*", each[0])) < len(names):         # one strength for two ingredients: whose?
+        return None
+    return (tuple(names), each[0]), form, uom or ""                       # nobody can say which is whose: in this order alone
 
 
 def fields(p: str) -> list:
     """The Item fields ``keys`` reads, for the field prefix ``p``."""
-    return ["name", "variant_of", "stock_uom", *(f"{p}_{f}" for f in FACTS)]
+    return ["name", "variant_of", "stock_uom", "item_group", *(f"{p}_{f}" for f in FACTS)]
 
 
 def keys(records: list, p: str) -> dict:

@@ -747,14 +747,20 @@ class Service:
                 print(json.dumps({"match": type(e).__name__}), file=sys.stderr, flush=True)
             return done
 
-    def same(self, shop: dict, codes) -> dict:
-        """``{item: what it must share with another to stand in for it}`` (``substitutes.keys``), each with its template's facts."""
+    def same(self, name: str, shop: dict, codes, today) -> tuple[dict, set]:
+        """(``{item: what it must share with another to stand in for it}`` (``substitutes.keys``), each with its template's facts;
+        the items that a schedule of theirs keeps to the medicine prescribed)."""
         fields, rows = substitutes.fields(self.p), []
+        _settings, groups, schedules = self.basics(name, shop)
         want = sorted(set(codes))
-        for _step in range(2):
-            rows += self._many(shop, "Item", fields, "name", want) if want else []
-            want = sorted({r["variant_of"] for r in rows if r.get("variant_of")} - {r["name"] for r in rows})
-        return substitutes.keys(rows, self.p)
+        with ThreadPoolExecutor(max_workers=1) as pool:                 # beside the facts: a till is waiting
+            ruled = pool.submit(self.item_data, shop, want, False, today)
+            for _step in range(2):
+                rows += self._many(shop, "Item", fields, "name", want) if want else []
+                want = sorted({r["variant_of"] for r in rows if r.get("variant_of")} - {r["name"] for r in rows})
+            items, item_rows, _units = ruled.result()
+        rules = {r["name"]: rxrules.strictest(rxrules.schedules_for(r["name"], r.get("item_group") or "", items, item_rows, groups, schedules)) for r in rows}
+        return substitutes.keys(rows, self.p), {n for n, r in rules.items() if r and r["bars"]}
 
     def sweep(self, name: str, shop: dict) -> int:
         try:
@@ -876,9 +882,10 @@ class Service:
                                   parent=self.dt("Prescription")) if pat["rx_headers"] else []
             # 1.6.0: only a site that has the tick has the facts, and only a medicine that is on none of them needs them
             on_rx = {r["item_code"] for r in rx_items if r.get("item_code")}
-            other = {x["item"] for r, x in zip(rules, ctx["lines"]) if r and r["substitute"] and x["qty"] > 0} - on_rx
-            same = self.same(shop, other | on_rx) if other and on_rx else {}
-            data = {"same": same, "rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
+            other = {x["item"] for r, x in zip(rules, ctx["lines"]) if r and r["rx"] and x["qty"] > 0} - on_rx
+            knows = other and on_rx and any(s["knows"] for s in schedules.values())
+            same, barred = self.same(name, shop, other | on_rx, today) if knows else ({}, set())
+            data = {"same": same, "barred": barred, "rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
                     "pharmacist": pat["pharmacist"], "customer_fields": pat["customer_fields"],
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
                     "returned_from": returned_from, "sent": pat.get("sent") or [], "cancels": states["cancels"]}
@@ -1201,20 +1208,22 @@ class Service:
                 return 200, {"verdict": "allow"}
             if not heads:
                 return 200, {"verdict": "allow"}
-            only = [["item_code", "=", ctx["item"]]] if route_key == "dose" else []     # the select: every medicine
+            # 1.6.0: where a schedule lets another maker's be sold, the scan reads every medicine of theirs: the newest prescription
+            # for this one or for one like it gives the dose, never an older one because it names this maker
+            wide = route_key == "doses" or any(x["substitute"] for x in self.basics(name, shop)[2].values())
+            only = [] if wide else [["item_code", "=", ctx["item"]]]
             rows = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "directions"],
                               [["parent", "in", [r["name"] for r in heads]], *only], parent=self.dt("Prescription"))
             if route_key == "doses":
                 return 200, rxrules.doses_answer(heads, rows)
-            if not rows and any(s["substitute"] for s in self.basics(name, shop)[2].values()):    # 1.6.0: sold in place of one that is
-                rows = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "directions"],
-                                  [["parent", "in", [r["name"] for r in heads]]], parent=self.dt("Prescription"))
-                same = self.same(shop, {ctx["item"]} | {r["item_code"] for r in rows if r.get("item_code")})
-                rx_of = {h["name"]: i for i, h in enumerate(rxrules._newest_first(heads))}
-                alike = [r["item_code"] for r in sorted(rows, key=lambda r: rx_of.get(r["parent"], len(rx_of)))
-                         if same.get(ctx["item"]) and same.get(r.get("item_code")) == same[ctx["item"]]]
-                if alike:
-                    return 200, rxrules.dose_answer(heads, rows, alike[0], scanned=ctx["item"])
+            others = {r["item_code"] for r in rows if r.get("item_code")} - {ctx["item"]}
+            if others:
+                same, barred = self.same(name, shop, others | {ctx["item"]}, rxrules.today_at(0, self.now()))
+                alike = {i for i in others if same.get(i) and same[i] == same.get(ctx["item"]) and not {i, ctx["item"]} & barred} | {ctx["item"]}
+                first = next((r["item_code"] for h in rxrules._newest_first(heads) for r in sorted(rows, key=lambda r: r["item_code"] != ctx["item"])
+                              if r["parent"] == h["name"] and r["item_code"] in alike), ctx["item"])
+                if first != ctx["item"]:
+                    return 200, rxrules.dose_answer(heads, rows, first, scanned=ctx["item"])
             return 200, rxrules.dose_answer(heads, rows, ctx["item"])
         except ShopUnreadable as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60]}), file=sys.stderr, flush=True)

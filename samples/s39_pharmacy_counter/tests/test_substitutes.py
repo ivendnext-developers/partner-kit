@@ -32,6 +32,11 @@ class Facts(unittest.TestCase):
         self.other(a, ("Clavulanic acid + Amoxicillin", "875 mg + 125 mg", "Tablet"))
         self.other(a, ("Amoxicillin", "875 mg", "Tablet"))
 
+    def test_strengths_that_cannot_be_told_apart_match_in_the_same_order_alone(self):
+        for typed in ("10/20 mg/5 ml", "10 mg, 20 mg", "10 mg - 20 mg", "10 mg and 20 mg", "10 مجم و 20 مجم"):
+            self.same(("A + B", typed, "Syrup"), ("a+b", typed, "syrup"))
+            self.other(("A + B", typed, "Syrup"), ("B + A", typed, "Syrup"))
+
     def test_what_can_be_read_two_ways_is_never_a_match_by_guess(self):
         for typed in ("1,000 mg", "1.000 mg"):
             self.other(("Paracetamol", typed, "Tablet"), ("Paracetamol", "1 mg", "Tablet"))
@@ -42,6 +47,8 @@ class Facts(unittest.TestCase):
         for b in (("Ampicillin", "500 mg", "Capsule", "Pack"), ("Amoxicillin", "250 mg", "Capsule", "Pack"),
                   ("Amoxicillin", "500 mg", "Suspension", "Pack"), ("Amoxicillin", "500 mg", "Capsule", "Nos")):
             self.other(a, b)
+        # one strength for two ingredients does not say whose it is
+        self.assertIsNone(S.key("Amoxicillin + Clavulanic acid", "1 g", "Tablet"))
         for b in (("", "500 mg", "Capsule"), ("Amoxicillin", None, "Capsule"), ("Amoxicillin", "500 mg", "  "), (" + ", "500 mg", "Capsule")):
             self.assertIsNone(S.key(*b))
 
@@ -52,7 +59,7 @@ class Medicines(Base):
         self.svc = app.Service(dict(CONF, IVN_SECRET_DOSE="secret-dose"), api=self.shop, now=lambda: NOW)
         self.shop.tables["Item"] = [r for r in self.shop.rows("Item") if r["name"] != "AMOX"]
         for code in ("AMOX", "AMOX-B", "AMOX-C"):
-            self.med(code)
+            self.med(code, item_group="Rx")
 
     def med(self, code, **k):
         return self.shop.add("Item", **{**dict(name=code, stock_uom="Nos", variant_of=None, has_variants=0, disabled=0, is_stock_item=1,
@@ -178,9 +185,35 @@ class InPlaceOf(Medicines):
         self.shop.add(f"{P} Drug Schedule", name="POM2", axis="Second", needs_prescription=1)
         self.shop.add(f"{P} Item Schedule", parent="AMOX-C", schedule="POM", effective_from=None)
         self.shop.add(f"{P} Item Schedule", parent="AMOX-C", schedule="POM2", effective_from=None)
-        self.assertIn("is not on the prescription", self.pay(("AMOX-C", 1)))
+        said = "is not the one prescribed, and its drug schedule allows no other maker's."
+        self.assertIn(said, self.pay(("AMOX-C", 1)))
         self.schedule["substitution_allowed"] = 0
-        self.assertIn("is not on the prescription", self.pay(("AMOX-B", 1)))
+        self.assertIn(said, self.pay(("AMOX-B", 1)))
+
+    def test_the_medicine_prescribed_may_be_the_one_that_allows_none(self):
+        self.shop.add(f"{P} Drug Schedule", name="SAME", axis="Brand", needs_prescription=1, substitution_allowed=0)
+        self.shop.add(f"{P} Item Schedule", parent="AMOX", schedule="SAME", effective_from=None)
+        self.assertIn("allows no other maker's", self.pay(("AMOX-B", 1)))
+        self.assertEqual(self.scan("AMOX-B"), {"verdict": "allow"})
+        self.assertEqual(self.pay(("AMOX", 1)), "allow")
+
+    def test_the_cap_of_a_sale_counts_both_makers(self):
+        self.schedule["qty_cap"] = 10
+        self.assertIn("No more than 10 may be sold at once", self.pay(("AMOX", 10), ("AMOX-B", 10)))
+        self.assertEqual(self.pay(("AMOX", 5), ("AMOX-B", 5)), "allow")
+
+    def test_the_newest_prescription_gives_the_dose_whichever_maker_it_names(self):
+        self.shop.prescription("OLD", "Ann", "AMOX-B", 7, written="2026-06-01", directions="once a day")
+        self.assertEqual(self.scan("AMOX-B")["line_attributes"][0]["value"], "1 capsule three times a day")
+        self.shop.prescription("NEW", "Ann", "AMOX-B", 7, written="2026-10-21", directions="twice a day")
+        got = self.scan("AMOX-B")
+        self.assertEqual((got["line_attributes"][0]["value"], "In place of" in got["message"]), ("twice a day", False))
+
+    def test_a_site_that_has_not_updated_is_answered_as_before(self):
+        self.shop.lacks = {"pp_rxc_ingredients", "pp_rxc_form", "substitution_allowed"}
+        self.assertIn("is not on the prescription this sale names", self.pay(("AMOX-B", 1)))
+        self.assertEqual(self.pay(("AMOX", 1)), "allow")
+        self.assertEqual(self.scan("AMOX-B"), {"verdict": "allow"})
 
     def test_another_medicine_is_never_sold_in_its_place(self):
         self.item("AMOX-B")["pp_rxc_strength"] = "250 mg"

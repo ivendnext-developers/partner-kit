@@ -18,10 +18,12 @@ Our app *Pharmacy counter*: fill *Active ingredients*, *Strength* and *Dosage fo
 
 ## Limits
 - The retailer types the facts: the app has no drug database, checks no interactions and gives no medical advice.
-- The same words each time: *Tablet* and *Tablets* are two forms. A medicine with a fact missing is never offered.
+- The same words each time: *Tablet* and *Tablets* are two forms, and a prolonged-release tablet must say so. A medicine with a fact missing is never offered.
+- Without *Substitution allowed* the till still lists the others for a prescription medicine, and Pay refuses the swap.
+- A long list of medicines takes a few hours to match the first time.
 - One pack stands for one pack: where pack sizes differ, the pharmacist sets the quantity.
-- A till without **↔ Alternatives** under *Last item* opens the list only when an item is out of stock.
+- On a phone the list opens from the line: three presses. A till without **↔ Alternatives** opens it only when an item is out of stock.
 - With no connection the till shows no alternatives.
 
 ## Tell the customer
-A pharmacist asked for a cheaper or a missing medicine sees the same medicine from the makers you have on the shelf, and sells it in two presses.
+A pharmacist asked for a cheaper or a missing medicine sees the same medicine from the makers you have on the shelf, and sells it in a few seconds.
