@@ -1,0 +1,23 @@
+{
+ "id": "patient_program",
+ "title": "A drug maker's patient program",
+ "notice": "A sample payer that is not an insurer: a drug maker gives its patients one pack free after every two they buy, at most four free packs in 365 days each. The patient pays the packs they buy (a co-pay of 100%), so the maker is billed for the free ones alone. It shows that a program is data, never code.",
+ "sources": ["A pharmacy chain's requirement for patient support programs: enrolment, free quantities, limits for each patient, a report for the sponsor"],
+ "payer": {
+  "code": "MAKER-CARE",
+  "title": "Generic Maker (patient program)",
+  "kind": "Other",
+  "customer": "Generic Maker",
+  "claims_format": "File",
+  "claim_needs": {"member_number": 1, "card_serial": 0, "gtin": 0, "prescription": 0, "dose_frequency": 0}
+ },
+ "price_list": null,
+ "formularies": [
+  {"title": "Generic Maker Medicines", "rows": [{"item_group": "Prescription Medicines", "covered": 1}]}
+ ],
+ "plans": [
+  {"title": "Generic Maker Care", "formulary": "Generic Maker Medicines", "covers": "Formulary items", "price_list": null,
+   "copay_percent": 100, "invoice_upper_limit": 0, "max_patient_amount": 0, "discount_order": "Before the limit",
+   "copay_order": "After the discount", "no_partial_refund": 1, "buy_units": 2, "free_units": 1, "patient_units": 4, "patient_days": 365}
+ ]
+}

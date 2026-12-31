@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import os
 import socket
 import sys
@@ -761,6 +762,24 @@ class Erasure(Base):
     def listed(self):
         return self.press("/rxc/erasure/list", press_body(self.ERA))
 
+    def test_an_erasure_begun_in_arabic_is_finished_in_english(self):
+        """Each outcome is read again at the next press, whoever pressed the first: one record is never counted twice, nor lost."""
+        said = []
+        for lang, route in (("ar", "list"), ("ar", "erase"), ("en", "erase")):
+            body = press_body(self.ERA, reference="Minutes 12/2026")
+            body["context"]["lang"] = lang
+            raw = json.dumps(body).encode()
+            said.append(self.svc.handle("POST", f"/rxc/erasure/{route}", sign(raw, f"secret-{app.PRESSES[f'/rxc/erasure/{route}']}"), raw)[1])
+            if route == "erase" and lang == "ar":
+                rec = self.shop.rows(f"{P} Erasure")[0]
+                self.assertEqual((rec["status"], rec["erased_count"], rec["kept_count"]), ("Erased", 2, 1))
+                self.assertTrue(all(re.search("[\u0600-\u06ff]", r["outcome"]) for r in rec["patients"]))
+                rec["status"], rec["patients"][0]["outcome"] = "Listed", ""       # as if the first press had stopped before one
+        self.assertTrue(all(re.search("[\u0600-\u06ff]", s["message"]["body"]) for s in said[:2]))
+        self.assertTrue(said[2]["message"]["body"].startswith("Erased 1 patient. 1 kept"), said[2])
+        rec = self.shop.rows(f"{P} Erasure")[0]
+        self.assertEqual((rec["status"], rec["erased_count"], rec["kept_count"]), ("Erased", 2, 1))
+
     def test_nobody_is_listed_until_the_shop_sets_its_period(self):
         del self.shop.rows(f"{P} Settings")[0]["keep_years"]
         code, out = self.listed()
@@ -996,7 +1015,7 @@ class Dose(Base):
         self.shop.prescription("RX1", "Ann", "AMOX", 21, directions=self.TAKE)
         code, out = self.scan("AMOX")
         self.assertEqual(code, 200)
-        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription RX1 of 20 Oct 2026, Dr Who.",
+        self.assertEqual(out, {"verdict": "notice", "message": "Directions from prescription PAPER-RX1 of 20 Oct 2026, Dr Who.",
                                "line_attributes": [{"name": "Dose", "value": self.TAKE}]})
         self.assertFalse([c for c in self.shop.calls if c[0] in ("insert", "update", "delete")])     # it writes nothing
 
@@ -1348,4 +1367,5 @@ class Function(unittest.TestCase):
         self.assertEqual(app.scheduled(svc, "sweep", 60), {"a.example.com": 1})
         self.assertEqual(shop.dispensings()[0]["status"], "Dispensed")
         self.assertIsNone((store._read().get("sweep|a.example.com")))          # its claim freed when its shop ended
-        self.assertEqual(json.load(open(os.path.join(HERE.parent, "app.json")))["schedule"], {"sweep": "rate(1 minute)"})
+        self.assertEqual(json.load(open(os.path.join(HERE.parent, "app.json")))["schedule"],
+                         {"sweep": "rate(1 minute)", "match": "rate(15 minutes)"})

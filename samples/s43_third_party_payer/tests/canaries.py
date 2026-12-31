@@ -17,13 +17,23 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 R, K, S, M = "test_rules.", "test_claims.", "test_service.", "test_manifest.ManifestTest."
 ONCE, THEN, AL = S + "CountedOnce.", S + "AsTheyStand.", S + "Allowance."
-CP, CL, SV = "copay.py", "claims.py", "service/app.py"
+SH, PR, PG = R + "ShareByProduct.", R + "Program.", S + "Program."
+CP, CL, SV, IN = "copay.py", "claims.py", "service/app.py", "service/insurers.py"
+IT, IH, OC = "test_insurer.AtTheTill.", "test_insurer.OverHttp.", "test_insurer.Columns."
 
 CANARIES = [
+    # the reader's language
+    ("the till is answered in the site's language", SV, "words.speak(pool.submit(self.language, shop).result)", "pass",
+     "test_words.AtTheTill.test_the_cashier_reads_the_sites_language"),
+    ("a site not updated reads English", SV, "            except KeyRefused:\n                lang = \"\"", "            except KeyRefused:\n                lang = \"ar\"",
+     "test_words.AtTheTill.test_a_site_that_gives_no_language_is_answered_in_english_and_one_that_is_slow_keeps_its_own"),
+    ("an unmatched line is told apart in every language", SV, 'r.get("result") in words.every(UNMATCHED) for r in rows)', 'r.get("result") == UNMATCHED for r in rows)',
+     S + "CountedOnce.test_a_line_that_names_no_claim_is_told_apart_whoever_matched_it"),
     ("a unit that did not come is a right lost, never no unit", SV, 'if gone := asked.left_out(out["data"], fields):', "if gone := []:",
      S + "LostRight.test_a_list_without_a_field_that_was_asked_for_is_a_right_lost"),
     ("the test reads an item with its unit", SV, '["name", "stock_uom"], limit=1)', '["name"], limit=1)', S + "TestCall.test_read_on_item_taken_away_brings_no_error_and_is_said"),
@@ -109,7 +119,7 @@ CANARIES = [
      S + "Calls.test_a_plan_with_an_order_never_set_splits_as_its_default"),
     ("a payer that stops paying on a day", SV, 'r.get("uom") or ""), reverse=True)', 'r.get("uom") or ""))',
      S + "Calls.test_a_payer_that_starts_or_stops_paying_on_a_day_splits_the_sale_so"),
-    ("only what a claim uses of a sale", SV, "doc = self.sale(shop, doctype, name)", "doc = self._one(shop, doctype, name) or {}",
+    ("only what a claim uses of a sale", SV, "doc = self.sale(shop, doctype, name)\n        sale = self.payer_sale(doc, doctype, self.record(shop, doc), *", "doc = self._one(shop, doctype, name) or {}\n        sale = self.payer_sale(doc, doctype, self.record(shop, doc), *",
      S + "Claims.test_only_what_a_claim_uses_of_a_sale_leaves_the_store"),
     ("a claim's lines in the sale's order", SV, 'items=sorted((i for i in items if i["idx"]), key=lambda i: i["idx"])', 'items=[i for i in items if i["idx"]]',
      S + "Claims.test_only_what_a_claim_uses_of_a_sale_leaves_the_store"),
@@ -258,13 +268,13 @@ CANARIES = [
      S + "Calls.test_a_bad_signature_an_old_one_and_a_wrong_route_secret_are_refused"),
     ("an old signature", SV, "abs((now or time.time()) - int(ts)) > SKEW_S", "False",
      S + "Calls.test_a_bad_signature_an_old_one_and_a_wrong_route_secret_are_refused"),
-    ("a route with no secret", SV, "            return [s for s in [self.secrets[route_key]] if s], self.shop",
+    ("a route with no secret", SV, "            return [s for s in [self.secrets[route_key]] if s], dict(self.shop)",
      "            return [self.secrets[route_key] or \"\"], self.shop", S + "Calls.test_a_route_whose_secret_is_not_set_refuses_every_call"),
     # the manifest
     ("members are never a till role's", "manifest.json", '"role": "PP ICP Claims Clerk",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,\n     "report": 1,\n     "export": 1,\n     "share": 0,\n     "print": 1,\n     "email": 0\n    },\n    {\n     "role": "PP ICP Integration",\n     "read": 1,\n     "write": 0,\n     "create": 0,\n     "delete": 0,\n     "report": 0,\n     "export": 0,\n     "share": 0,\n     "print": 0,\n     "email": 0\n    }\n   ]\n  },\n  {\n   "name": "PP ICP Claim Line"',
      '"role": "PP ICP Claims Clerk",\n     "read": 1,\n     "write": 1,\n     "create": 1,\n     "delete": 1,\n     "report": 1,\n     "export": 1,\n     "share": 0,\n     "print": 1,\n     "email": 0\n    },\n    {\n     "role": "Sales User",\n     "read": 1,\n     "write": 0,\n     "create": 0,\n     "delete": 0,\n     "report": 0,\n     "export": 0,\n     "share": 0,\n     "print": 0,\n     "email": 0\n    }\n   ]\n  },\n  {\n   "name": "PP ICP Claim Line"',
      M + "test_members_and_claims_are_never_a_till_roles"),
-    ("a claim's name is its reference", "manifest.json", '"autoname": "field:claim_ref"', '"autoname": "hash"',
+    ("a claim's name is its reference", "manifest.json", '"name": "PP ICP Claim",\n   "autoname": "field:claim_ref"', '"name": "PP ICP Claim",\n   "autoname": "hash"',
      M + "test_a_claims_name_is_its_reference_so_a_second_insert_is_refused"),
     # the test call (X-iVendNext-Test: 1, tools/app_template/service/testcall.py): checked as a real call, never the handler
     ("a test call never reaches the handler", "service/app.py", "if testcall.is_test(headers):", "if False:",
@@ -328,7 +338,7 @@ CANARIES = [
      ONCE + "test_a_claim_another_person_saved_meanwhile_waits_for_the_next_press"),
     ("the claims not counted yet come first", SV, "key=lambda ref: ref in per and ref in held)", "key=lambda ref: 0)",
      ONCE + "test_every_press_goes_on_even_where_the_remittances_own_save_fails"),
-    ("a claim billed to the customer is said first", SV, "key=lambda w: BILLED not in w)", "key=lambda w: 0)",
+    ("a claim billed to the customer is said first", SV, "key=lambda w: say(BILLED) not in w)", "key=lambda w: 0)",
      ONCE + "test_a_claim_billed_to_the_customer_is_said_first"),
     ("the answer fits the Desk's window", SV, "            if len(text) + len(w) > SAID_MAX:", "            if False:",
      ONCE + "test_the_answer_fits_the_desks_window_whatever_changed"),
@@ -340,13 +350,13 @@ CANARIES = [
      ONCE + "test_nothing_is_settled_from_what_an_earlier_version_counted_wrong"),
     ("a claim put right is saved before it is looked at", SV, "            self.save(shop, c)\n        said = ", "            pass\n        said = ",
      ONCE + "test_a_claim_whose_payment_was_deleted_since_is_not_settled"),
-    ("the clerk reads the sale's number", SV, """f"{K.file_ref(c)} is {c['status']}."}""", """f"{c['name']} is {c['status']}."}""",
+    ("the clerk reads the sale's number", SV, """say("{claim} is {status}", claim=K.file_ref(c), status=say(c["status"])) + "."}""", """say("{claim} is {status}", claim=c["name"], status=say(c["status"])) + "."}""",
      ONCE + "test_the_answers_name_a_claim_by_its_sales_number"),
     ("a claim is found by its sale's number", "manifest.json", '"value": "Read Only"', '"value": "Dynamic Link"',
      M + "test_the_claims_sale_is_shown_as_text_which_desks_search_reads"),
     ("nor from one an earlier version counted twice", SV, "        if was[0] != K.paid_by(K.counted(c)) or", "        if False or",
      ONCE + "test_nothing_is_billed_from_what_an_earlier_version_counted_wrong"),
-    ("a claim billed to the customer is said", SV, 'BILLED if c["status"] == K.BILLED else "")', '"")',
+    ("a claim billed to the customer is said", SV, 'say(BILLED) if c["status"] == K.BILLED else "")', '"")',
      ONCE + "test_a_claim_billed_to_the_customer_is_never_reopened_only_said"),
     ("a claim counted twice before is put right", CL, '        claim["received"] = str(paid_by(marks))\n', "        pass\n",
      ONCE + "test_a_claim_counted_twice_before_is_put_right_by_the_next_press"),
@@ -397,9 +407,9 @@ CANARIES = [
      THEN + "test_a_file_holds_so_many_claims_and_says_when_more_are_ready"),
     ("only those read are filed", SV, ' if c["name"] in taken]', "]",
      THEN + "test_a_file_holds_so_many_claims_and_says_when_more_are_ready"),
-    ("an older store's lines have no position", SV, "        except NoSuchField:     # a store on a manifest before", "        except KeyError:     # a store on a manifest before",
+    ("an older store's lines have no position", SV, "                except NoSuchField:\n                    if i == 3:", "                except KeyError:\n                    if i == 3:",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file"),
-    ("a slow read is no refusal", SV, "        except NoSuchField:     # a store on a manifest before", "        except ShopUnreadable:     # a store on a manifest before",
+    ("a slow read is no refusal", SV, "                except NoSuchField:\n                    if i == 3:", "                except ShopUnreadable:\n                    if i == 3:",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_gets_its_file"),
     ("a claim paid before it was sent again is Paid", SV, '            if int(c.get("resubmissions") or 0):\n                self.save', "            if False:\n                self.save",
      THEN + "test_a_claim_the_payer_paid_before_it_was_sent_again_is_left_out"),
@@ -409,7 +419,7 @@ CANARIES = [
      THEN + "test_a_press_cut_off_after_the_file_was_made_is_finished_by_the_next_and_no_claim_is_filed_twice"),
     ("a claim corrected after a rejection goes again", SV, ' and c.get("batch") != last["name"]]', "]",
      THEN + "test_a_claim_corrected_after_a_rejection_goes_in_a_second_file"),
-    ("the newest file is the one looked at", SV, 'order="creation desc"', "order=None",
+    ("the newest file is the one looked at", SV, 'order="creation desc"), ["name", "csv", "held"]', 'order=None), ["name", "csv", "held"]',
      THEN + "test_only_the_newest_file_is_looked_at"),
     ("the marking stops before the Desk does", SV, "            if time.monotonic() - t0 >= PRESS_BY:\n                return 1\n", "",
      THEN + "test_the_marking_stops_before_the_desk_does"),
@@ -450,7 +460,7 @@ CANARIES = [
     ("another payer's sales are its own", SV, ' or rec.get(DOOR["payer"]) != payer:', ":", AL + "test_every_plan_of_the_payer_counts_and_another_payers_does_not"),
     ("a record counts for the sale it names", SV, 'if (rec.get("sale_doctype"), rec.get("sale")) != (doctype, s["name"]) or rec', "if rec", AL + "test_a_record_that_names_another_sale_is_not_this_sales"),
     ("an invoice made in Desk counts", SV, "                           sorted(set(SALES.values())))", '                           ["POS Invoice"])', AL + "test_an_invoice_made_in_desk_and_its_credit_note_count"),
-    ("never counted on part of the sales", SV, '                raise ShopUnreadable("a sale\'s payer record did not come")', "                continue", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
+    ("never counted on part of the sales", SV, '                raise ShopUnreadable("a sale\'s payer record did not come")\n            if (', "                continue\n            if (", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
     ("the plan's row that did not come is no answer", SV, '            raise ShopUnreadable("the plan\'s allowance did not come")', "            return C.ZERO", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
     ("a plan without its allowance is no answer", SV, 'if not rows or "allowance" not in rows[0]:', "if not rows:", AL + "test_a_store_that_has_not_taken_the_update_keeps_its_payer"),
     ("a slow read is not a store without the field", SV, "        except NoSuchField:\n            return C.ZERO", "        except ShopUnreadable:\n            return C.ZERO", AL + "test_nothing_is_paid_on_a_count_that_could_not_be_read"),
@@ -462,7 +472,7 @@ CANARIES = [
     ("who made a claim stays in the store", SV, 'CLAIM_FIELDS = [*K.FILE_HEAD, ', 'CLAIM_FIELDS = [*K.FILE_HEAD, "owner", ', S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("who entered a remittance stays in the store", SV, 'REMIT_FIELDS = ["name", ', 'REMIT_FIELDS = ["owner", "name", ', S + "Claims.test_who_made_a_record_never_leaves_the_store"),
     ("a claim's lines are read with every field", SV, '*K.LINE_FIELDS, "returned_qty", "payer_back"]', '*K.LINE_FIELDS, "payer_back"]', M + "test_the_records_the_service_writes_back_are_read_with_every_field_of_their_lines"),
-    ("an older store's claim has no line position", SV, "        except NoSuchField:             # a store on a manifest before", "        except KeyError:             # a store on a manifest before",
+    ("an older store's claim has no line position", SV, "                except NoSuchField:\n                    if i == 3:", "                except KeyError:\n                    if i == 3:",
      THEN + "test_a_store_on_an_older_manifest_with_no_line_position_bills_its_claim"),
     ("a line is never paid more than it costs", CP, "if floor[iv[0]] + unit <= out[iv[0]][1]]", "]", R + "LimitOverTheWholeSale.test_a_line_is_never_paid_more_than_it_costs"),
     ("a list loaded twice", "manifest.json", '   "kind": "unique_across",', '   "kind": "unique_in_rows",', M + "test_a_list_loaded_twice_enrols_nobody_twice"),
@@ -486,10 +496,95 @@ CANARIES = [
     ("by the same payer code too", SV, "            if service and not here:", "            if False:", S + "Claims.test_another_services_sale_by_the_same_payer_code_waits_and_is_named"),
     ("a return goes by its claim's payer", SV, 'sale["payer"] = claim["payer"] if claim else ', 'sale["payer"] = sale["payer"] if claim else ', S + "Claims.test_a_payer_whose_code_was_changed_since_the_sale_is_billed_and_its_return_counts"),
     ("a press with nothing done says so to nobody", SV, "            if done:  ", "            if True:  ", S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
-    ("the failed sales are named", SV, 'Will be tried again: {some(failed)}."', 'Will be tried again: {len(failed)}."', S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
+    ("the failed sales are named", SV, 'Will be tried again: {sales}.", sales=some(failed))', 'Will be tried again: {sales}.", sales=len(failed))', S + "Claims.test_a_press_whose_every_sale_fails_answers_and_names_them"),
     ("the answer fits the Desk's window", SV, ' if bare else ""))[:280]}', ' if bare else ""))}', S + "Claims.test_the_longest_answer_fits_the_desks_window"),
+    # a share by product, and a patient program (0.8.0)
+    ("a row's own co-pay", CP, 'return D((row or {}).get("copay_percent")) or D(plan.get("copay_percent"))', 'return D(plan.get("copay_percent"))', SH + "test_each_line_has_its_own"),
+    ("no co-pay is a tick", CP, 'if int((row or {}).get("no_copay") or 0):\n        return ZERO', 'if False:\n        return ZERO', SH + "test_an_empty_one_is_the_plans_and_no_copay_is_none"),
+    ("each line keeps its own share", CP, "    if several:\n", "    if False:\n", SH + "test_each_line_has_its_own"),
+    ("a co-pay never passes its own line", CP, "min(own * (g * in_g / w_g if before else n * in_n / w_n), n * in_n / w_n)", "own * (g * in_g / w_g if before else n * in_n / w_n)",
+     SH + "test_a_copay_never_passes_its_own_line"),
+    ("the maximum co-pay over two shares", CP, "            copay = min(whole, cap)\n", "            pass\n", SH + "test_the_maximum_copay_takes_each_down_alike"),
+    ("a line with no co-pay costs not one cent", CP, "raw = [(i, weight[i] if own_shares else payer_total", "raw = [(i, weight[i] if False else payer_total",
+     SH + "test_a_line_with_no_copay_costs_the_customer_not_one_cent"),
+    ("a free unit has no co-pay", CP, "((f_n, f_g, ZERO), (n - f_n", "((f_n, f_g, own), (n - f_n", PR + "test_what_is_bought_pays_its_copay_and_the_free_one_none"),
+    ("a free unit has no extra-item pay", CP, "x = x * (cqty - free) / cqty if free else x", "x = x", PR + "test_what_is_bought_pays_its_copay_and_the_free_one_none"),
+    ("free units come after those bought", CP, 'owed = free * (held["bought"] // buy) - held["free"]', 'owed = free * (held["bought"] // buy)', PR + "test_counted_unit_by_unit_or_at_once_it_is_the_same"),
+    ("the most units of a customer", CP, "            cqty = min(cqty, left)\n", "            pass\n", PR + "test_the_most_units_of_a_customer"),
+    ("the most free units of a customer", CP, "over = max(free - left, ZERO) if left is not None else ZERO", "over = ZERO", PR + "test_where_the_customer_pays_what_they_buy_the_limit_counts_the_free_ones"),
+    ("the code fits the door", CP, 'if o[0]["free_qty"]) < FREE_LINES', 'if o[0]["free_qty"]) < 999', PR + "test_the_answers_code_names_the_free_units_and_fits_the_door"),
+    ("a maximum co-pay on a full one", CP, "unpaid = program and own >= 1 and cap <= 0", "unpaid = program and own >= 1", PR + "test_a_full_copay_with_a_maximum_is_not_the_customers_whole"),
+    ("no promise past the most units", CP, "(not unpaid or over or not left):", "(not unpaid or over):", PR + "test_the_till_promises_no_other_free_one_past_the_most_units"),
+    ("an exact half cent", CP, "in_n, copay = _q(in_n, 12), _q(copay, 12)", "in_n, copay = in_n, copay", SH + "test_an_exact_half_cent_rounds_up_as_it_does_for_one_share"),
+    ("the odd cent of a part return", CL, "give_back(units, 1, round(back / paid, 3))", "give_back(units, paid, back)", K + "SponsorReport.test_the_cent_of_a_part_return_never_tips_a_free_unit"),
+    ("a pack bought with no payer counts", SV, "            elif date < since:\n                continue\n", "            else:\n                continue\n",
+     PG + "test_a_pack_bought_without_the_payer_counts_and_one_on_another_plan_does_not"),
+    ("another plan's pack does not", SV, 'or rec.get(DOOR["plan"]) != plan or', "or", PG + "test_a_pack_bought_without_the_payer_counts_and_one_on_another_plan_does_not"),
+    ("the count starts when the customer joined", SV, "elif date < since:", "elif False:", PG + "test_the_count_starts_when_the_customer_joined_and_a_renewal_goes_on"),
+    ("a till sale's posting is no second purchase", SV, 'if r.get("line_name") and not int(r.get("is_consolidated") or 0)]', 'if r.get("line_name")]',
+     PG + "test_a_till_sales_own_posting_is_not_a_second_purchase"),
+    ("an order is not the sale", SV, 'SOLD_MODES = ("", "Sale", "FulFillment")', 'SOLD_MODES = ("", "Sale", "FulFillment", "Order")', PG + "test_an_order_counts_when_it_is_delivered_once"),
+    ("goods sold before and handed over later are no second purchase", SV, 'delivered = mode == "Delivery" and was == "Order"', 'delivered = mode == "Delivery"', PG + "test_an_order_counts_when_it_is_delivered_once"),
+    ("what the site posts for a delivered order", SV, 'r.get("line_sales_order") in orders)]', "False)]", PG + "test_an_order_counts_when_it_is_delivered_once"),
+    ("a delivered order comes back on the order's line", SV, 'key = r["sold"] if delivered and r["sold"] else r["line_name"]', 'key = r["line_name"]', PG + "test_an_order_counts_when_it_is_delivered_once"),
+    ("another plan's answer stays in the store", SV, '"name", links, [DOOR["plan"], "=", plan])', '"name", links)', PG + "test_a_pack_bought_without_the_payer_counts_and_one_on_another_plan_does_not"),
+    ("a claim the payer refused is not in the report", SV, 'if r.get("status") not in (K.REJECTED, K.BILLED) or', "if True or", PG + "test_the_sample_program_from_the_first_pack_to_the_report"),
+    ("a return is taken off", SV, 'came = min(back.get(name, C.ZERO), n)', 'came = C.ZERO', PG + "test_what_comes_back_is_to_buy_or_to_be_given_again"),
+    ("a return without its receipt", SV, '                    out[r["line_item_code"]]["bought"] += units[r["line_name"]]\n', "                    pass\n",
+     PG + "test_a_return_without_its_receipt_is_a_unit_bought_less"),
+    ("the last so many days", SV, "paid if date > after else C.ZERO)", "paid)", PG + "test_the_most_units_of_a_customer_in_so_many_days"),
+    ("a count on part of the sales is no answer", SV, """                if not rec:                                         # never counted on part of the sales
+                    raise ShopUnreadable("a sale's payer record did not come")
+                if (rec.get("sale_doctype")""", """                if not rec:
+                    continue
+                if (rec.get("sale_doctype")""", PG + "test_a_count_that_cannot_be_read_is_no_answer"),
+    ("no patient is named without the tick", SV, 'if int(plan.get("name_patients") or 0):', "if True:", PG + "test_the_claim_and_the_sponsors_report_have_the_free_units"),
     ("a line past the limit is not covered", CP, "covered=cqty > 0,", "covered=True,",
      R + "LimitOverTheWholeSale.test_two_lots_take_the_limit_once"),
+    # a plan whose insurer is asked, and a payer's own columns (0.9.0)
+    ("the insurer's word is the payer's share", CP, "r = dict(r, payer_share_minor=share,", "r = dict(r, payer_share_minor=r['payer_share_minor'],", IH + "test_the_insurers_word_is_the_payers_share"),
+    ("the rounding stays the customer's", CP, "share = min(share, room) ", "share = share ", IH + "test_the_insurers_word_is_the_payers_share"),
+    ("a line it does not pay is the customer's", CP, "r.update(covered=False, covered_qty=0,", "r.update(", IT + "test_part_approved_leaves_the_rest_to_the_customer_with_the_insurers_reason"),
+    ("an approval of nothing is no cover", CP, "    if not pay:\n", "    if False:\n", IH + "test_the_insurers_word_is_the_payers_share"),
+    ("the number stays with the sale", CP, "filter(None, [APPROVAL + approval, ", "filter(None, [", IT + "test_approved_is_the_plans_split_with_the_insurers_number"),
+    ("a free pack it does not pay is not free", CP, " if i in paid)", ")", IH + "test_free_packs_of_a_program_stay_named_beside_the_approval"),
+    ("one approval for the same sale", SV, "if same and state == APPROVED:", "if False:", IH + "test_the_same_sale_with_the_same_lines_has_one_approval"),
+    ("changed lines are a new question", SV, '(held or {}).get("basis") == basis\n', "True\n", IH + "test_changed_lines_replace_the_first"),
+    ("an approval used again is noted", SV, 'if now - int(held["asked_at"]) > TOUCH_S:', "if False:", IH + "test_the_same_sale_with_the_same_lines_has_one_approval"),
+    ("a lost answer is the same question", SV, "again = same and state in (ASKING, WAITING)", "again = same and state == WAITING", IH + "test_an_answer_lost_on_the_way_is_the_same_approval_next_time"),
+    ("no clear answer is no cover", SV, "        if said is None:\n            raise InsurerSilent", "        if said is None:\n            return answer\n            raise InsurerSilent", IT + "test_no_answer_is_the_tills_own_words_and_the_same_question_next_time"),
+    ("a link that cannot be read is no cover", SV, "        if not link or not member:\n            raise", "        if not link or not member:\n            return None\n            raise", IT + "test_a_right_lost_on_the_link_is_no_cover_never_a_cover_nobody_approved"),
+    ("only the lines the plan pays part of are sent", SV, 'for l in body["lines"] if l["line_id"] in asked]}', 'for l in body["lines"] for asked in [dict.fromkeys([l["line_id"]], next(r for r in answer["lines"] if r["line_id"] == l["line_id"]))]]}', IH + "test_what_the_insurer_is_sent"),
+    ("the insurer has what is left of the call", SV, "min(ASK_MOST, ASK_BY - self._gone())", "9", IH + "test_a_slow_store_leaves_the_insurer_what_is_left"),
+    ("a line dearer than it costs is no answer", IN, ' or s["share_minor"] > l["amount_minor"]', "", IH + "test_only_an_answer_in_the_contract_counts"),
+    ("every line is answered once", IN, "len(said) != len(lines)", "False", IH + "test_only_an_answer_in_the_contract_counts"),
+    ("a sale just asked is left alone", SV, '["asked_at", "<", now - KEEP_S]', '["asked_at", "<", now + 1]', IH + "test_a_sale_never_finished_is_closed_once_after_an_hour"),
+    ("a sale booked is never closed", SV, 'if a["status"] != TO_CLOSE and sale:', "if False:", IH + "test_a_booked_sale_is_used_and_never_closed"),
+    ("a draft is not booked", SV, 'if int(d.get("docstatus") or 0) == 1 and not int(d.get("is_return") or 0):', 'if not int(d.get("is_return") or 0):', IH + "test_a_draft_invoice_in_desk_that_was_never_submitted_is_closed"),
+    ("one still waiting has a day", SV, 'a["status"] == WAITING and now', 'False and now', IH + "test_a_lost_answer_is_closed_too_and_one_still_waiting_has_a_day"),
+    ("a cancelled sale is told", SV, 'and int(d["docstatus"]) == 2 and held[ref]', 'and int(d["docstatus"]) == 3 and held[ref]', IH + "test_a_cancelled_sale_is_closed_once"),
+    ("marked before the insurer is told", SV, "            self._write(shop, a, status=TO_CLOSE)\n", "            pass\n", IH + "test_the_till_never_uses_an_approval_being_closed"),
+    ("a new approval is not closed with the old", SV, '(TO_CLOSE, int(a["ask"])):', '(now["status"], int(now["ask"])):', IH + "test_a_sale_asked_again_while_its_cancel_is_on_the_way_keeps_its_new_approval"),
+    ("a return is told once", SV, """ and d["name"] not in (a.get("told") or "").split("\\n"):""", ":", IH + "test_each_return_is_told_once_with_what_is_left"),
+    ("what is left after a return", SV, "left_minor=max(paid - back, 0)", "left_minor=paid", IH + "test_each_return_is_told_once_with_what_is_left"),
+    ("a sale taken up from hold keeps its question", SV, "held = held or self.taken_over(shop, who)", "pass", IH + "test_a_sale_taken_up_from_hold_has_a_new_reference_and_keeps_its_approval"),
+    ("a booked sale's approval is never taken over", SV, ' or self.sales_of(shop, [last["name"]]):', ":", IH + "test_a_second_sale_to_the_same_patient_is_a_question_of_its_own"),
+    ("a moved one is not closed", SV, "            self._write(shop, last, status=MOVED)", "            pass", IH + "test_a_sale_taken_up_from_hold_has_a_new_reference_and_keeps_its_approval"),
+    ("a taking over cut off goes on", SV, "(ASKING, WAITING, APPROVED, MOVED) or", "(ASKING, WAITING, APPROVED) or", IH + "test_a_taking_over_cut_off_half_way_goes_on_at_the_next_press"),
+    ("another basket is another question", SV, ', ["basis", "=", who["basis"]]]', "]", IH + "test_another_basket_of_the_same_patient_never_touches_the_one_on_hold"),
+    ("a customer corrected on the sale", SV, ', **{k: v for k, v in who.items() if k not in ("claim_ref", "basis")})', ")", IH + "test_a_customer_corrected_on_the_sale_is_the_approvals_own"),
+    ("a moved one has a name of its own", SV, 'if state == MOVED else', 'if False else', IH + "test_two_drafts_in_desk_for_one_patient_keep_their_own_shares"),
+    ("the shares are kept as booked", SV, "l._replace(share=booked.get(k, l.share))", "l", IH + "test_a_sale_that_came_back_whole_leaves_nothing_though_the_total_was_rounded"),
+    ("a return is noted once the insurer has heard it", SV, '            raise InsurerSilent("the insurer was not told of a return")', "            pass", IH + "test_a_return_an_insurer_did_not_hear_is_told_at_the_next_pass"),
+    ("a sale with no journal is not booked", SV, 'if r["sale_doctype"] == doctype and r.get(DOOR["journal"])}\n            for d in self._among(shop, doctype, ["name", "docstatus", "is_return"], "name", mine):\n                if int(d.get("docstatus") or 0) == 1 and not', 'if r["sale_doctype"] == doctype}\n            for d in self._among(shop, doctype, ["name", "docstatus", "is_return"], "name", mine):\n                if int(d.get("docstatus") or 0) == 1 and not', IH + "test_a_sale_whose_days_closing_was_cancelled_is_closed"),
+    ("an approval saved since is not closed", SV, 'values | {"modified": held["modified"]})', "values)", IH + "test_the_till_that_uses_an_approval_as_the_pass_runs_keeps_it"),
+    ("a silent insurer is left for the next pass", SV, "silent.get(a[\"link\"], 0) >= SILENT_MOST", "False", IH + "test_an_insurer_that_is_silent_never_holds_up_another"),
+    ("the hosting's schedule reaches the pass", SV, ", lambda svc, name, seconds: svc.run(seconds))", ")", "test_insurer.ManyStores.test_each_store_is_told_for_by_its_own_key_and_one_that_fails_stops_no_other"),
+    ("each store by its own key", SV, "shop = self.shop_of(claimed.get(site))", "shop = self.shop_of(claimed.get(claimed.taken[0]))", "test_insurer.ManyStores.test_each_store_is_told_for_by_its_own_key_and_one_that_fails_stops_no_other"),
+    ("the number on the claim", SV, 'for k in ("free", "approval")))', 'for k in ("free", "none")))', IH + "test_the_approval_number_goes_on_the_claim_and_in_the_file"),
+    ("a payer's own columns", CL, 'for c in own] or [(k, k, None)', 'for c in []] or [(k, k, None)', IH + "test_the_approval_number_goes_on_the_claim_and_in_the_file"),
+    ("a payer's own dates", CL, 'if day and row.get("sale_date"):', "if False:", IH + "test_the_approval_number_goes_on_the_claim_and_in_the_file"),
+    ("the batch names its claims", SV, '(c["name"] in held or K.file_ref(c) in sent)', "K.file_ref(c) in sent", OC + "test_a_press_cut_off_is_finished_although_the_file_does_not_name_the_sale"),
 ]
 
 
@@ -522,9 +617,10 @@ def run(name, path, anchor, mutant, test) -> tuple[str, str]:
 
 if __name__ == "__main__":
     bad = 0
-    for c in CANARIES:
-        verdict, last = run(*c)
-        bad += verdict != "RED"
-        print(f"{verdict:6} {c[0]} — {c[4]} — {last}")
+    CANARIES = [c for c in CANARIES if not sys.argv[1:] or any(w in c[0] for w in sys.argv[1:])]        # all of them, or those whose name has a word given
+    with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 1)) as pool:       # each in a copy of its own
+        for c, (verdict, last) in zip(CANARIES, pool.map(lambda c: run(*c), CANARIES)):
+            bad += verdict != "RED"
+            print(f"{verdict:6} {c[0]} — {c[4]} — {last}", flush=True)
     print(f"{len(CANARIES) - bad} of {len(CANARIES)} canaries RED")
     sys.exit(1 if bad else 0)

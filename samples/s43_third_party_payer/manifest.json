@@ -3,9 +3,9 @@
  "app": "pp_icp",
  "prefix": "PP ICP",
  "title": "Third-party payer",
- "version": "0.7.0",
+ "version": "0.10.0",
  "publisher": "Partner Programme sample",
- "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
+ "description": "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. Its payers, plans, formularies and members are records; it answers the till's Payer button line by line, makes a claim from each sale booked on a payer, sends claims as a file, follows each to payment, and bills a rejected claim back to the customer. Members are enrolled one at a time or from a file, with Data Import. On a plan with its own price list, it reads from your site only the prices for everyone and those of the sale's own customer, and, where those leave open whether the plan pays a line, the site's own item details for that line. On a plan with a monthly allowance, it also reads that customer's payer sales of the month: their numbers, dates and payer amounts. On a plan with a patient program, it also reads that customer's sales of the items on the sale, with a payer or none: their numbers, dates, quantities and amounts, and the answer it gave on this plan. On a plan that asks its insurer, each press of Payer also sends the service on that plan's insurer link the member's number, card number and policy number, the prescription, the plan, the store, the date, the sale's reference, your site's address, and the items, GTINs, quantities and amounts of the lines the plan covers, and later says which of those sales were canceled, never finished or returned. From a sale a payer pays part of, it reads only what the claim uses. Rebuilt from the co-pay rules of an iVend Retail pharmacy add-on.",
  "allowed_urls": [
   "https://host.docker.internal:8142/icp/payer",
   "https://host.docker.internal:8142/icp/press/claims",
@@ -13,9 +13,39 @@
   "https://host.docker.internal:8142/icp/press/remit",
   "https://host.docker.internal:8142/icp/press/ready",
   "https://host.docker.internal:8142/icp/press/settle",
-  "https://host.docker.internal:8142/icp/press/billback"
+  "https://host.docker.internal:8142/icp/press/billback",
+  "https://host.docker.internal:8142/icp/press/report"
  ],
  "doctypes": [
+  {
+   "name": "PP ICP File Column",
+   "istable": 1,
+   "fields": [
+    {
+     "fieldname": "shows",
+     "fieldtype": "Select",
+     "label": "Shows",
+     "options": "Sale number\nSale date\nStore\nCustomer\nPlan\nMember number\nCard serial number\nPolicy number\nPrescription\nPrescriber\nPrescriber licence\nApproval number\nLine\nItem\nGTIN\nQty\nUnit\nDose\nFrequency\nAmount\nPayer share\nCustomer share\nThe same text on every row",
+     "reqd": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "heading",
+     "fieldtype": "Data",
+     "label": "Heading",
+     "in_list_view": 1,
+     "description": "The column's name in the file. Empty: what it shows."
+    },
+    {
+     "fieldname": "text",
+     "fieldtype": "Data",
+     "label": "Text",
+     "in_list_view": 1,
+     "description": "For The same text on every row: such as the number the payer knows you by."
+    }
+   ],
+   "permissions": []
+  },
   {
    "name": "PP ICP Payer",
    "autoname": "field:code",
@@ -81,7 +111,7 @@
      "label": "Claims sent as",
      "options": "File",
      "default": "File",
-     "description": "The standard version makes a claims file. A payer's own link (NHIF/SHA, NPHIES, eClaimLink, Shafafiya, NHIA) is a partner's app."
+     "description": "A claims file, in the payer's own columns if you fill them in below. A payer that takes claims through a link of its own is a partner's app."
     },
     {
      "fieldname": "needs_sec",
@@ -119,6 +149,26 @@
      "fieldtype": "Check",
      "label": "Each line's dose and frequency",
      "description": "Abu Dhabi's Shafafiya asks for both on every line."
+    },
+    {
+     "fieldname": "file_sec",
+     "fieldtype": "Section Break",
+     "label": "The claims file",
+     "description": "Fill this in when the payer wants its own columns. With no row here, the file has the standard ones, which leave out the approval number."
+    },
+    {
+     "fieldname": "date_format",
+     "fieldtype": "Select",
+     "label": "Dates in the file",
+     "options": "YYYY-MM-DD\nDD/MM/YYYY\nMM/DD/YYYY\nDD-MM-YYYY\nDD.MM.YYYY\nYYYYMMDD",
+     "default": "YYYY-MM-DD"
+    },
+    {
+     "fieldname": "file_columns",
+     "fieldtype": "Table",
+     "label": "Columns of the claims file",
+     "options": "PP ICP File Column",
+     "description": "In the order the payer wants them."
     },
     {
      "fieldname": "notes_sec",
@@ -196,10 +246,26 @@
      "in_list_view": 1
     },
     {
+     "fieldname": "copay_percent",
+     "fieldtype": "Percent",
+     "label": "Co-pay %",
+     "in_list_view": 1,
+     "columns": 1,
+     "description": "0: the plan's own. Any other number is this row's, on every plan that uses this formulary."
+    },
+    {
+     "fieldname": "no_copay",
+     "fieldtype": "Check",
+     "label": "No co-pay",
+     "in_list_view": 1,
+     "description": "The customer pays no co-pay on this row, whatever the plan's is."
+    },
+    {
      "fieldname": "extra_pay",
      "fieldtype": "Currency",
      "label": "Extra-item pay a unit",
      "in_list_view": 1,
+     "columns": 1,
      "description": "The customer always pays this for each stock unit, before the co-pay."
     },
     {
@@ -216,7 +282,7 @@
    "name": "PP ICP Formulary",
    "autoname": "field:title",
    "title_field": "title",
-   "description": "What a plan covers: rows by item or item group. An item's own row wins over its group's.",
+   "description": "What a plan covers: rows by item or item group. An item's own row wins over its group's. A group's row is for the items of that very group, not of the groups under it.",
    "fields": [
     {
      "fieldname": "title",
@@ -278,6 +344,72 @@
    ]
   },
   {
+   "name": "PP ICP Insurer Link",
+   "autoname": "field:title",
+   "title_field": "title",
+   "description": "How an insurer is asked at the till: the address and key of the service that asks it. Name the link on each plan it answers for.",
+   "fields": [
+    {
+     "fieldname": "title",
+     "fieldtype": "Data",
+     "label": "Name",
+     "reqd": 1,
+     "unique": 1,
+     "in_list_view": 1
+    },
+    {
+     "fieldname": "kind",
+     "fieldtype": "Select",
+     "label": "Kind",
+     "options": "Practice insurer\nService",
+     "reqd": 1,
+     "set_only_once": 1,
+     "in_list_view": 1,
+     "description": "Practice insurer asks nobody: it is for a trial. The kind cannot change once it is saved."
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "address",
+     "fieldtype": "Data",
+     "label": "Address",
+     "depends_on": "eval:doc.kind=='Service'",
+     "mandatory_depends_on": "eval:doc.kind=='Service'",
+     "description": "From the partner who runs the service, starting with https://"
+    },
+    {
+     "fieldname": "service_key",
+     "fieldtype": "Data",
+     "label": "Key",
+     "depends_on": "eval:doc.kind=='Service'",
+     "mandatory_depends_on": "eval:doc.kind=='Service'",
+     "description": "From the same partner. Only an administrator and this app can read it."
+    },
+    {
+     "fieldname": "insurer_code",
+     "fieldtype": "Data",
+     "label": "Insurer code",
+     "depends_on": "eval:doc.kind=='Service'",
+     "description": "How the service names this insurer, if it serves more than one."
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 1
+    },
+    {
+     "role": "PP ICP Integration",
+     "read": 1
+    }
+   ]
+  },
+  {
    "name": "PP ICP Plan",
    "autoname": "field:title",
    "title_field": "title",
@@ -327,6 +459,13 @@
      "description": "When set, a sale on this plan is priced on it. An item it does not carry, or carries at zero, the plan does not pay: the customer pays it in full on the same sale."
     },
     {
+     "fieldname": "link",
+     "fieldtype": "Link",
+     "label": "Ask the insurer through",
+     "options": "PP ICP Insurer Link",
+     "description": "Empty: the rules on this plan decide what the payer pays. When set, each press of Payer also asks the insurer, and what the insurer approves is what it pays."
+    },
+    {
      "fieldname": "covers",
      "fieldtype": "Select",
      "label": "Covers",
@@ -338,7 +477,7 @@
      "fieldtype": "Link",
      "label": "Formulary",
      "options": "PP ICP Formulary",
-     "depends_on": "eval:doc.covers=='Formulary items'"
+     "description": "What the plan covers, with each row's own co-pay and limits. On a plan that covers every item, its rows say what is different: another co-pay, a limit, or not covered."
     },
     {
      "fieldname": "rules_sec",
@@ -349,7 +488,7 @@
      "fieldname": "copay_percent",
      "fieldtype": "Percent",
      "label": "Co-pay %",
-     "description": "The customer's share of the covered amount inside the limit."
+     "description": "The customer's share of the covered amount inside the limit. A formulary row may carry its own."
     },
     {
      "fieldname": "invoice_upper_limit",
@@ -401,6 +540,50 @@
      "label": "The store's own promotions apply on this plan",
      "default": "1",
      "description": "Off: a sale on this plan takes the plan's price list without the store's promotions; a coupon or a staff discount the cashier chose still applies, and so can an old-style pricing rule."
+    },
+    {
+     "fieldname": "program_sec",
+     "fieldtype": "Section Break",
+     "label": "Patient program",
+     "description": "For a drug maker's program: free packs after so many bought, and a limit for each customer. Each item is counted by itself, in its stock unit, at all your stores. Set the plan's Co-pay % to 100 when the customer pays for the packs they buy: at 0, the payer is billed for every pack."
+    },
+    {
+     "fieldname": "buy_units",
+     "fieldtype": "Int",
+     "label": "Units to buy",
+     "non_negative": 1,
+     "description": "Fill in both this and the next: with one alone, nothing is free. What the customer bought of the item since they joined counts, on this plan or with no payer, less what came back."
+    },
+    {
+     "fieldname": "free_units",
+     "fieldtype": "Int",
+     "label": "Units then free",
+     "non_negative": 1,
+     "description": "How many are free each time the customer has bought that many. The payer pays them whole, up to the plan's limits."
+    },
+    {
+     "fieldname": "cb3",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "patient_units",
+     "fieldtype": "Int",
+     "label": "Most units per customer",
+     "non_negative": 1,
+     "description": "0: no limit. The most units of one item this plan pays for, for one customer, in the days below. Units past it are the customer's."
+    },
+    {
+     "fieldname": "patient_days",
+     "fieldtype": "Int",
+     "label": "In how many days",
+     "non_negative": 1,
+     "description": "How far back the limit counts, in days, today included. 0: every sale so far."
+    },
+    {
+     "fieldname": "name_patients",
+     "fieldtype": "Check",
+     "label": "The sponsor may see who the patients are",
+     "description": "Off: the sponsor's report says only how many. On: it has a second file with each customer and member number. Tick it only when your patients have agreed to it."
     }
    ],
    "permissions": [
@@ -433,6 +616,187 @@
      "read": 1,
      "write": 0,
      "create": 0,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP ICP Approval",
+   "autoname": "field:claim_ref",
+   "title_field": "customer",
+   "search_fields": "approval_number,customer,sale",
+   "sort_field": "creation",
+   "sort_order": "DESC",
+   "description": "What an insurer said of one sale when it was asked at the till, and whether it was told of a cancel or a return.",
+   "fields": [
+    {
+     "fieldname": "claim_ref",
+     "fieldtype": "Data",
+     "label": "Claim reference",
+     "reqd": 1,
+     "unique": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "status",
+     "fieldtype": "Select",
+     "label": "Status",
+     "options": "Asking\nWaiting\nApproved\nRefused\nUsed\nTo close\nClosed\nMoved",
+     "in_list_view": 1,
+     "description": "Used: its sale is booked. To close: the sale was canceled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows. Moved: the sale was taken up from hold, and a later approval carries it.",
+     "read_only": 1
+    },
+    {
+     "fieldname": "approval_number",
+     "fieldtype": "Data",
+     "label": "Approval number",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "said",
+     "fieldtype": "Small Text",
+     "label": "What the insurer said",
+     "read_only": 1
+    },
+    {
+     "fieldname": "cb1",
+     "fieldtype": "Column Break"
+    },
+    {
+     "fieldname": "payer",
+     "fieldtype": "Link",
+     "label": "Payer",
+     "options": "PP ICP Payer",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "plan",
+     "fieldtype": "Link",
+     "label": "Plan",
+     "options": "PP ICP Plan",
+     "read_only": 1
+    },
+    {
+     "fieldname": "link",
+     "fieldtype": "Link",
+     "label": "Asked through",
+     "options": "PP ICP Insurer Link",
+     "read_only": 1
+    },
+    {
+     "fieldname": "customer",
+     "fieldtype": "Link",
+     "label": "Customer",
+     "options": "Customer",
+     "in_list_view": 1,
+     "read_only": 1,
+     "search_index": 1
+    },
+    {
+     "fieldname": "sale_doctype",
+     "fieldtype": "Data",
+     "label": "Sale type",
+     "read_only": 1
+    },
+    {
+     "fieldname": "sale",
+     "fieldtype": "Data",
+     "label": "Sale",
+     "read_only": 1
+    },
+    {
+     "fieldname": "told",
+     "fieldtype": "Small Text",
+     "label": "Returns the insurer was told of",
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked_as",
+     "fieldtype": "Data",
+     "label": "Reference the insurer knows",
+     "read_only": 1
+    },
+    {
+     "fieldname": "request",
+     "fieldtype": "Data",
+     "label": "Request",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "ask",
+     "fieldtype": "Int",
+     "label": "Times asked",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "basis",
+     "fieldtype": "Data",
+     "label": "Asked about",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "asked_at",
+     "fieldtype": "Int",
+     "label": "Asked at",
+     "hidden": 1,
+     "search_index": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "digits",
+     "fieldtype": "Int",
+     "label": "Currency places",
+     "hidden": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "answer",
+     "fieldtype": "Long Text",
+     "label": "Shares",
+     "hidden": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Claims Clerk",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
      "delete": 0,
      "report": 0,
      "export": 0,
@@ -597,6 +961,20 @@
      "read_only": 1
     },
     {
+     "fieldname": "units",
+     "fieldtype": "Float",
+     "label": "Units paid",
+     "read_only": 1,
+     "description": "What the plan paid part of, in the item's stock unit."
+    },
+    {
+     "fieldname": "free_units",
+     "fieldtype": "Float",
+     "label": "Free units",
+     "read_only": 1,
+     "description": "Of them, what a patient program gave free."
+    },
+    {
      "fieldname": "amount",
      "fieldtype": "Currency",
      "label": "Amount",
@@ -682,6 +1060,88 @@
      "label": "The file (CSV)",
      "read_only": 1,
      "description": "The file to send to the payer. Download it from this batch's attachments, or copy it from here."
+    },
+    {
+     "fieldname": "held",
+     "fieldtype": "Long Text",
+     "label": "Claims in it",
+     "hidden": 1,
+     "read_only": 1
+    }
+   ],
+   "permissions": [
+    {
+     "role": "System Manager",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Claims Clerk",
+     "read": 1,
+     "write": 0,
+     "create": 0,
+     "delete": 0,
+     "report": 1,
+     "export": 1,
+     "share": 0,
+     "print": 1,
+     "email": 0
+    },
+    {
+     "role": "PP ICP Integration",
+     "read": 1,
+     "write": 1,
+     "create": 1,
+     "delete": 0,
+     "report": 0,
+     "export": 0,
+     "share": 0,
+     "print": 0,
+     "email": 0
+    }
+   ]
+  },
+  {
+   "name": "PP ICP Sponsor Report",
+   "autoname": "format:SR-{YYYY}-{#####}",
+   "description": "A plan's last twelve months for its sponsor: patients, units, free units and amount by month.",
+   "fields": [
+    {
+     "fieldname": "plan",
+     "fieldtype": "Link",
+     "label": "Plan",
+     "options": "PP ICP Plan",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "payer",
+     "fieldtype": "Link",
+     "label": "Payer",
+     "options": "PP ICP Payer",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "made_on",
+     "fieldtype": "Date",
+     "label": "Made on",
+     "in_list_view": 1,
+     "read_only": 1
+    },
+    {
+     "fieldname": "csv",
+     "fieldtype": "Long Text",
+     "label": "The report (CSV)",
+     "read_only": 1,
+     "description": "The report to send to the sponsor. Download it from this record's attachments, or copy it from here."
     }
    ],
    "permissions": [
@@ -846,6 +1306,13 @@
      "fieldname": "policy_number",
      "fieldtype": "Data",
      "label": "Policy number"
+    },
+    {
+     "fieldname": "approval",
+     "fieldtype": "Data",
+     "label": "Approval number",
+     "description": "The insurer's own, when the plan asks it at the till.",
+     "read_only": 1
     },
     {
      "fieldname": "cb2",
@@ -1155,7 +1622,25 @@
    "value": "1"
   },
   {
+   "doc_type": "PP ICP Insurer Link",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/recipes/insurer_link.html"
+  },
+  {
+   "doc_type": "PP ICP Approval",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
+  },
+  {
    "doc_type": "PP ICP Claim Batch",
+   "property": "documentation",
+   "property_type": "Data",
+   "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
+  },
+  {
+   "doc_type": "PP ICP Sponsor Report",
    "property": "documentation",
    "property_type": "Data",
    "value": "https://developer.ivendnext.com/samples/s43_third_party_payer/index.html#claims"
@@ -1258,6 +1743,13 @@
    "label": "Bill to the customer",
    "endpoint_url": "https://host.docker.internal:8142/icp/press/billback",
    "timeout_seconds": 10
+  },
+  {
+   "key": "report",
+   "point": "desk_action",
+   "label": "Make a sponsor report",
+   "endpoint_url": "https://host.docker.internal:8142/icp/press/report",
+   "timeout_seconds": 10
   }
  ],
  "desk_actions": [
@@ -1338,6 +1830,19 @@
    "on_submitted": 0,
    "send_fields": "name",
    "confirm_text": "Bill what the payer did not pay to the customer, on their own sale?"
+  },
+  {
+   "record_type": "PP ICP Plan",
+   "label": "Make a sponsor report",
+   "placement": "form",
+   "service": "report",
+   "roles": [
+    "PP ICP Claims Clerk"
+   ],
+   "on_draft": 1,
+   "on_submitted": 0,
+   "send_fields": "name",
+   "confirm_text": "Make a report of the last twelve months of this plan for its sponsor?"
   }
  ],
  "reports": [
@@ -1477,6 +1982,7 @@
   {"doctype": "Item Price", "role": "PP ICP Integration", "rights": ["read"]},
   {"doctype": "Price List", "role": "PP ICP Integration", "rights": ["read"]},
   {"doctype": "Customer", "role": "PP ICP Integration", "rights": ["read"]},
+  {"doctype": "System Settings", "role": "PP ICP Integration", "rights": ["read"]},
   {"doctype": "Customer", "role": "PP ICP Claims Clerk", "rights": ["select"]},
   {"doctype": "PP ICP Member", "role": "PP ICP Member Import", "rights": ["read", "write", "create", "import"]},
   {"doctype": "Customer", "role": "PP ICP Member Import", "rights": ["select"]}
@@ -1503,7 +2009,268 @@
     "PP ICP Claims by status": "Claims by status",
     "PP ICP Claims Clerk": "Claims clerk",
     "PP ICP Member Import": "Plan member import",
-    "PP ICP": "Third-party payer"
+    "PP ICP": "Third-party payer",
+    "PP ICP Sponsor Report": "Sponsor report",
+    "PP ICP File Column": "Claims file column",
+    "PP ICP Insurer Link": "Insurer link",
+    "PP ICP Approval": "Approval"
+   }
+  },
+  {
+   "language": "ar",
+   "words": {
+    "Third-party payer": "الجهة الدافعة الخارجية",
+    "PP ICP File Column": "عمود ملف المطالبات",
+    "Shows": "يعرض",
+    "Sale number": "رقم البيع",
+    "Sale date": "تاريخ البيع",
+    "Store": "المتجر",
+    "Customer": "العميل",
+    "Plan": "الخطة",
+    "Member number": "رقم العضوية",
+    "Card serial number": "الرقم التسلسلي للبطاقة",
+    "Policy number": "رقم وثيقة التأمين",
+    "Prescription": "الوصفة الطبية",
+    "Prescriber": "الطبيب الواصف",
+    "Prescriber licence": "ترخيص الطبيب الواصف",
+    "Approval number": "رقم الموافقة",
+    "Line": "السطر",
+    "Item": "الصنف",
+    "Qty": "الكمية",
+    "Unit": "الوحدة",
+    "Dose": "الجرعة",
+    "Frequency": "عدد مرات الاستعمال",
+    "Amount": "المبلغ",
+    "Payer share": "حصة الجهة الدافعة",
+    "Customer share": "حصة العميل",
+    "The same text on every row": "النص نفسه في كل صف",
+    "Heading": "عنوان العمود",
+    "The column's name in the file. Empty: what it shows.": "اسم العمود في الملف. فارغ: اسم ما يعرضه.",
+    "Text": "النص",
+    "For The same text on every row: such as the number the payer knows you by.": "لخيار «النص نفسه في كل صف»: مثل الرقم الذي تعرفك به الجهة الدافعة.",
+    "PP ICP Payer": "الجهة الدافعة",
+    "A third party that pays part of a sale: an insurer, a company paying for its staff, an optical plan. What it owes is booked against its own Customer record.": "جهة خارجية تدفع جزءًا من عملية البيع: شركة تأمين، أو شركة تدفع عن موظفيها، أو خطة بصريات. ويُقيَّد ما عليها على سجل العميل الخاص بها.",
+    "Code": "الرمز",
+    "A short code: it starts each claim's reference.": "رمز قصير: يبدأ به مرجع كل مطالبة.",
+    "Name": "الاسم",
+    "Kind": "النوع",
+    "Insurer": "شركة تأمين",
+    "Corporate account": "حساب شركة",
+    "Optical plan": "خطة بصريات",
+    "Other": "أخرى",
+    "Customer record": "سجل العميل",
+    "The payer's own customer record: the payer door books what the payer owes against it.": "سجل العميل الخاص بالجهة الدافعة: يقيّد عليه منفذ الجهة الدافعة ما على الجهة الدافعة.",
+    "Active": "نشط",
+    "Valid from": "ساري من",
+    "Valid to": "ساري حتى",
+    "Claims sent as": "تُرسل المطالبات بصيغة",
+    "A claims file, in the payer's own columns if you fill them in below. A payer that takes claims through a link of its own is a partner's app.": "ملف مطالبات بأعمدة الجهة الدافعة نفسها إذا ملأتها أدناه. أما الجهة التي تستقبل المطالبات عبر ربط خاص بها فلها تطبيق من أحد الشركاء.",
+    "File": "ملف",
+    "What a claim needs": "ما تحتاج إليه المطالبة",
+    "A claim missing any of these stays Incomplete and is never put in a file.": "تبقى المطالبة التي ينقصها أيٌّ من هذه «غير مكتملة» ولا توضع في ملف أبدًا.",
+    "The member number": "رقم العضوية",
+    "The card serial number": "الرقم التسلسلي للبطاقة",
+    "The prescription": "الوصفة الطبية",
+    "Each line's GTIN": "رمز GTIN لكل سطر",
+    "Saudi Arabia's NPHIES bills a drug by its GTIN.": "منصة نفيس NPHIES في السعودية تطالب بالدواء برمز GTIN الخاص به.",
+    "Each line's dose and frequency": "الجرعة وعدد مرات الاستعمال لكل سطر",
+    "Abu Dhabi's Shafafiya asks for both on every line.": "منصة شفافية Shafafiya في أبوظبي تطلبهما في كل سطر.",
+    "The claims file": "ملف المطالبات",
+    "Fill this in when the payer wants its own columns. With no row here, the file has the standard ones, which leave out the approval number.": "املأ هذا إذا كانت الجهة الدافعة تريد أعمدة خاصة بها. إذا لم يكن هنا أي صف، فللملف الأعمدة القياسية، وليس فيها رقم الموافقة.",
+    "Dates in the file": "صيغة التاريخ في الملف",
+    "Columns of the claims file": "أعمدة ملف المطالبات",
+    "In the order the payer wants them.": "بالترتيب الذي تريده الجهة الدافعة.",
+    "Notes": "ملاحظات",
+    "PP ICP Formulary Item": "صنف مغطّى",
+    "Item group": "مجموعة الأصناف",
+    "Covered": "مُغطّى",
+    "Co-pay %": "نسبة التحمل %",
+    "0: the plan's own. Any other number is this row's, on every plan that uses this formulary.": "0: نسبة الخطة نفسها. وأي رقم آخر هو نسبة هذا الصف في كل خطة تستخدم هذه القائمة.",
+    "No co-pay": "بلا نسبة تحمل",
+    "The customer pays no co-pay on this row, whatever the plan's is.": "لا يدفع العميل نسبة تحمل على هذا الصف، أيًّا كانت نسبة الخطة.",
+    "Extra-item pay a unit": "المبلغ الإضافي لكل وحدة",
+    "The customer always pays this for each stock unit, before the co-pay.": "يدفع العميل هذا المبلغ دائمًا عن كل وحدة مخزون، قبل نسبة التحمل.",
+    "Most units on a sale": "أقصى عدد من الوحدات في عملية البيع",
+    "0: no limit. Counted in the item's stock unit, over the whole sale. Units past it are the customer's.": "0: بلا حد. يُحسب بوحدة مخزون الصنف في البيع كله. وما زاد عليه يدفعه العميل.",
+    "PP ICP Formulary": "قائمة الأصناف المغطّاة",
+    "What a plan covers: rows by item or item group. An item's own row wins over its group's. A group's row is for the items of that very group, not of the groups under it.": "ما تغطيه الخطة: صفوف حسب الصنف أو مجموعة الأصناف. وصف الصنف نفسه مقدَّم على صف مجموعته. وصف المجموعة لأصناف تلك المجموعة وحدها، لا للمجموعات التي تحتها.",
+    "Payer": "الجهة الدافعة",
+    "Items and groups": "الأصناف والمجموعات",
+    "PP ICP Insurer Link": "ربط شركة التأمين",
+    "How an insurer is asked at the till: the address and key of the service that asks it. Name the link on each plan it answers for.": "طريقة سؤال شركة التأمين عند نقطة البيع: عنوان الخدمة التي تسألها ومفتاحها. اذكر هذا الربط في كل خطة تجيب عنها.",
+    "Practice insurer asks nobody: it is for a trial. The kind cannot change once it is saved.": "«شركة تأمين للتجربة» لا تسأل أحدًا: هي للتجربة فقط. لا يمكن تغيير النوع بعد الحفظ.",
+    "Practice insurer": "شركة تأمين للتجربة",
+    "Service": "خدمة",
+    "Address": "العنوان",
+    "From the partner who runs the service, starting with https://": "من الشريك الذي يشغّل الخدمة، ويبدأ بـ https://",
+    "Key": "المفتاح",
+    "From the same partner. Only an administrator and this app can read it.": "من الشريك نفسه. لا يقرؤه إلا مسؤول النظام وهذا التطبيق.",
+    "Insurer code": "رمز شركة التأمين",
+    "How the service names this insurer, if it serves more than one.": "الاسم الذي تستخدمه الخدمة لشركة التأمين هذه، إذا كانت تخدم أكثر من شركة.",
+    "PP ICP Plan": "خطة الجهة الدافعة",
+    "A payer's plan: its price list, its formulary and its co-pay rules.": "خطة الجهة الدافعة: قائمة أسعارها وقائمة أصنافها المغطّاة وقواعد نسبة التحمل فيها.",
+    "Price list": "قائمة الأسعار",
+    "When set, a sale on this plan is priced on it. An item it does not carry, or carries at zero, the plan does not pay: the customer pays it in full on the same sale.": "عند تحديدها يُسعَّر البيع على هذه الخطة بها. والصنف غير الموجود فيها، أو الذي سعره فيها صفر، لا تدفعه الخطة: يدفعه العميل كاملًا في البيع نفسه.",
+    "Ask the insurer through": "سؤال شركة التأمين عبر",
+    "Empty: the rules on this plan decide what the payer pays. When set, each press of Payer also asks the insurer, and what the insurer approves is what it pays.": "فارغ: قواعد هذه الخطة تحدد ما تدفعه الجهة الدافعة. عند تحديده تُسأل شركة التأمين أيضًا مع كل ضغطة على زر «جهة دافعة»، وما توافق عليه هو ما تدفعه.",
+    "Covers": "يغطي",
+    "Formulary items": "أصناف قائمة الأصناف المغطّاة",
+    "Every item": "كل صنف",
+    "Formulary": "قائمة الأصناف المغطّاة",
+    "What the plan covers, with each row's own co-pay and limits. On a plan that covers every item, its rows say what is different: another co-pay, a limit, or not covered.": "ما تغطيه الخطة، مع نسبة التحمل والحدود الخاصة بكل صف. وفي خطة تغطي كل صنف تحدد الصفوف ما يختلف: نسبة تحمل أخرى، أو حد، أو غير مغطّى.",
+    "Co-pay rules": "قواعد نسبة التحمل",
+    "The customer's share of the covered amount inside the limit. A formulary row may carry its own.": "حصة العميل من المبلغ المغطّى ضمن الحد. وقد يكون لصف في قائمة الأصناف المغطّاة نسبته الخاصة.",
+    "Invoice upper limit": "الحد الأعلى للفاتورة",
+    "0: none. The payer covers at most this much of one sale; the rest is the customer's.": "0: لا يوجد. تغطي الجهة الدافعة من عملية البيع الواحدة هذا المبلغ على الأكثر؛ والباقي على العميل.",
+    "Maximum co-pay": "الحد الأقصى لمبلغ التحمل",
+    "0: none. The co-pay never exceeds it.": "0: لا يوجد. ولا يتجاوزه مبلغ التحمل أبدًا.",
+    "Monthly allowance per customer": "الرصيد الشهري لكل عميل",
+    "0: none. The most the payer pays for one customer on this plan in a calendar month, at all your stores. What it has already paid for them this month counts, on any of its plans. It pays up to what is left; the customer pays the rest.": "0: لا يوجد. أقصى ما تدفعه الجهة الدافعة عن العميل الواحد على هذه الخطة في الشهر الميلادي في كل متاجرك. ويُحتسب ما دفعته عنه هذا الشهر على أي من خططها. تدفع حتى المتبقي، ويدفع العميل الباقي.",
+    "The limit is compared with the amount": "يُقارَن الحد بالمبلغ",
+    "Before the limit: after the sale's discount. After the limit: before it.": "قبل الحد: بعد خصم عملية البيع. بعد الحد: قبله.",
+    "Before the limit": "قبل الحد",
+    "After the limit": "بعد الحد",
+    "The co-pay % is taken": "تُحتسب نسبة التحمل %",
+    "Before the discount: the payer keeps the whole discount. After it: the customer shares it.": "قبل الخصم: تحتفظ الجهة الدافعة بالخصم كله. بعده: يتقاسمه العميل.",
+    "Before the discount": "قبل الخصم",
+    "After the discount": "بعد الخصم",
+    "Returned whole or not at all": "يُرجع كاملًا أو لا يُرجع",
+    "On: a return that takes any line this plan paid part of takes every line it paid part of, each in full; a line the customer paid in full comes back on its own (POS build 2.1.0.749 and later; before it, every line of the sale comes back).": "مفعّل: الإرجاع الذي يشمل أي سطر دفعت الخطة جزءًا منه يشمل كل الأسطر التي دفعت جزءًا منها، وكلًّا منها كاملًا؛ والسطر الذي دفعه العميل كاملًا يُرجَع وحده (إصدار نقطة البيع 2.1.0.749 وما بعده؛ وقبله تُرجَع كل أسطر البيع).",
+    "The store's own promotions apply on this plan": "تسري عروض المتجر على هذه الخطة",
+    "Off: a sale on this plan takes the plan's price list without the store's promotions; a coupon or a staff discount the cashier chose still applies, and so can an old-style pricing rule.": "غير مفعّل: يأخذ البيع على هذه الخطة قائمة أسعارها بلا عروض المتجر؛ ويسري مع ذلك الكوبون أو خصم الموظفين الذي يختاره أمين الصندوق، وقد تسري قاعدة تسعير من النوع القديم.",
+    "Patient program": "برنامج المرضى",
+    "For a drug maker's program: free packs after so many bought, and a limit for each customer. Each item is counted by itself, in its stock unit, at all your stores. Set the plan's Co-pay % to 100 when the customer pays for the packs they buy: at 0, the payer is billed for every pack.": "لبرنامج شركة أدوية: عبوات مجانية بعد شراء عدد معيّن، وحد لكل عميل. يُحسب كل صنف وحده بوحدة مخزونه في كل متاجرك. اجعل «نسبة التحمل %» للخطة 100 إذا كان العميل يدفع ثمن العبوات التي يشتريها: عند 0 تتحمل الجهة الدافعة كل عبوة.",
+    "Units to buy": "وحدات الشراء",
+    "Fill in both this and the next: with one alone, nothing is free. What the customer bought of the item since they joined counts, on this plan or with no payer, less what came back.": "املأ هذا والذي بعده: بأحدهما وحده لا شيء مجاني. يُحتسب ما اشتراه العميل من الصنف منذ انضمامه، على هذه الخطة أو بلا جهة دافعة، مطروحًا منه ما أُرجع.",
+    "Units then free": "وحدات مجانية بعدها",
+    "How many are free each time the customer has bought that many. The payer pays them whole, up to the plan's limits.": "العدد المجاني كلما اشترى العميل ذلك العدد. تدفعه الجهة الدافعة كاملًا ضمن حدود الخطة.",
+    "Most units per customer": "أقصى عدد وحدات لكل عميل",
+    "0: no limit. The most units of one item this plan pays for, for one customer, in the days below. Units past it are the customer's.": "0: بلا حد. أقصى عدد من وحدات الصنف الواحد تدفعه هذه الخطة عن العميل الواحد خلال الأيام أدناه. وما زاد عليه يدفعه العميل.",
+    "In how many days": "خلال كم يومًا",
+    "How far back the limit counts, in days, today included. 0: every sale so far.": "عدد الأيام السابقة التي يُحسب فيها الحد، واليوم منها. 0: كل المبيعات حتى الآن.",
+    "The sponsor may see who the patients are": "يجوز للراعي معرفة هوية المرضى",
+    "Off: the sponsor's report says only how many. On: it has a second file with each customer and member number. Tick it only when your patients have agreed to it.": "غير مفعّل: يذكر تقرير الراعي العدد فقط. مفعّل: يكون معه ملف ثانٍ فيه كل عميل ورقم عضويته. فعّله فقط إذا وافق مرضاك على ذلك.",
+    "PP ICP Approval": "موافقة شركة التأمين",
+    "What an insurer said of one sale when it was asked at the till, and whether it was told of a cancel or a return.": "ما قالته شركة التأمين عن بيع واحد عند سؤالها من نقطة البيع، وهل أُبلغت بإلغاء أو إرجاع.",
+    "Claim reference": "مرجع المطالبة",
+    "Status": "الحالة",
+    "Used: its sale is booked. To close: the sale was canceled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows. Moved: the sale was taken up from hold, and a later approval carries it.": "مُستخدمة: رُحِّل بيعها. بانتظار الإغلاق: أُلغي البيع أو لم يكتمل، ولم ترد شركة التأمين بعد؛ وتُبلَّغ مرة أخرى كل 15 دقيقة. مُغلقة: علمت شركة التأمين. منقولة: استُؤنف البيع بعد تعليقه، وتحمله موافقة لاحقة.",
+    "Asking": "جارٍ السؤال",
+    "Waiting": "بانتظار الرد",
+    "Approved": "تمت الموافقة",
+    "Refused": "مرفوضة",
+    "Used": "مُستخدمة",
+    "To close": "بانتظار الإغلاق",
+    "Closed": "مُغلقة",
+    "Moved": "منقولة",
+    "What the insurer said": "ما قالته شركة التأمين",
+    "Asked through": "سُئلت عبر",
+    "Sale type": "نوع عملية البيع",
+    "Sale": "عملية البيع",
+    "Returns the insurer was told of": "مرتجعات أُبلغت بها شركة التأمين",
+    "Reference the insurer knows": "المرجع لدى شركة التأمين",
+    "Request": "رقم الطلب",
+    "Times asked": "عدد مرات السؤال",
+    "Asked about": "موضوع السؤال",
+    "Asked at": "وقت السؤال",
+    "Currency places": "المنازل العشرية للعملة",
+    "Shares": "الحصص",
+    "PP ICP Member": "المستفيد من الخطة",
+    "A customer's cover: one record per policy. Read by the claims clerk and the payer service only.": "تغطية العميل: سجل واحد لكل وثيقة تأمين. لا يقرؤه إلا موظف المطالبات وخدمة الجهة الدافعة.",
+    "Exactly as on the card.": "كما هو على البطاقة تمامًا.",
+    "PP ICP Claim Line": "سطر المطالبة",
+    "The line's position on the sale, as the claims file names it.": "موضع السطر في البيع كما يذكره ملف المطالبات.",
+    "Sale line (its own row)": "سطر البيع (صفه نفسه)",
+    "Units paid": "الوحدات المدفوعة",
+    "What the plan paid part of, in the item's stock unit.": "ما دفعت الخطة جزءًا منه، بوحدة مخزون الصنف.",
+    "Free units": "الوحدات المجانية",
+    "Of them, what a patient program gave free.": "ما أعطاه منها برنامج المرضى مجانًا.",
+    "Payer's share": "حصة الجهة الدافعة",
+    "Customer's share": "حصة العميل",
+    "Returned": "مُرتجَع",
+    "Given back to the payer": "المُعاد إلى الجهة الدافعة",
+    "PP ICP Claim Batch": "ملف المطالبات",
+    "A claims file: the claims put in it, and the file to send to the payer.": "ملف مطالبات: المطالبات التي وُضعت فيه، والملف الذي يُرسل إلى الجهة الدافعة.",
+    "Made on": "تاريخ الإنشاء",
+    "Claims": "المطالبات",
+    "To claim": "المبلغ المطالَب به",
+    "The file (CSV)": "الملف (CSV)",
+    "The file to send to the payer. Download it from this batch's attachments, or copy it from here.": "الملف الذي يُرسل إلى الجهة الدافعة. نزّله من مرفقات هذا السجل أو انسخه من هنا.",
+    "Claims in it": "المطالبات التي فيها",
+    "PP ICP Sponsor Report": "تقرير الراعي",
+    "A plan's last twelve months for its sponsor: patients, units, free units and amount by month.": "آخر اثني عشر شهرًا لخطة من أجل راعيها: المرضى والوحدات والوحدات المجانية والمبلغ لكل شهر.",
+    "The report (CSV)": "التقرير (CSV)",
+    "The report to send to the sponsor. Download it from this record's attachments, or copy it from here.": "التقرير الذي يُرسل إلى الراعي. نزّله من مرفقات هذا السجل أو انسخه من هنا.",
+    "PP ICP Claim": "المطالبة",
+    "What a payer owes for one sale: made from the sale the payer door booked, sent in a claims file, followed to payment.": "ما على الجهة الدافعة عن عملية بيع واحدة: تُنشأ من عملية البيع التي قيّدها منفذ الجهة الدافعة، وتُرسل في ملف مطالبات، وتُتابَع حتى السداد.",
+    "Moved by the claims file, a remittance's Match, a return, and the buttons Mark ready, Settle as it stands and Bill to the customer, never typed.": "تتغير بملف المطالبات، وبزر «مطابقة» في إشعار السداد، وبالإرجاع، وبالأزرار «تعليمها جاهزة» و«تسويتها على حالها» و«تحميله على العميل»، ولا تُكتب يدويًا أبدًا.",
+    "Ready": "جاهزة",
+    "Incomplete": "غير مكتملة",
+    "Submitted": "مُرسَلة",
+    "Accepted": "مقبولة",
+    "Rejected": "مرفوضة",
+    "Resubmitted": "أُعيد إرسالها",
+    "Paid": "مدفوعة",
+    "Short paid": "مدفوعة دون المستحق",
+    "Billed to patient": "محمَّلة على المريض",
+    "Member": "المستفيد",
+    "Claims file": "ملف المطالبات",
+    "Sent on": "تاريخ الإرسال",
+    "Member and prescription": "المستفيد والوصفة",
+    "The insurer's own, when the plan asks it at the till.": "رقم شركة التأمين، عندما تسألها الخطة من نقطة البيع.",
+    "Prescriber's licence": "ترخيص الطبيب الواصف",
+    "Lines": "الأسطر",
+    "Money": "المبالغ",
+    "Covered lines' total": "إجمالي الأسطر المغطّاة",
+    "Received": "المبلغ المستلم",
+    "Billed to the customer": "المحمَّل على العميل",
+    "Missing": "الناقص",
+    "Payer's reason": "سبب الجهة الدافعة",
+    "Times sent again": "مرات إعادة الإرسال",
+    "Returns and remittances counted": "المرتجعات وإشعارات السداد المحتسبة",
+    "Each return of the sale, and what each remittance paid (or rejected) on this claim. Match counts a remittance once, however often it is pressed.": "كل إرجاع للبيع، وما دفعه (أو رفضه) كل إشعار سداد على هذه المطالبة. يحتسب زر «مطابقة» كل إشعار مرة واحدة مهما تكرر الضغط.",
+    "PP ICP Remittance Line": "سطر إشعار السداد",
+    "Claim": "المطالبة",
+    "Type or scan the sale's number (the digits after its last dash will do), or type the customer's name, then pick the claim by its number. The list shows ten: when yours is not in it, type the whole number.": "اكتب رقم البيع أو امسحه (تكفي الأرقام بعد آخر شرطة)، أو اكتب اسم العميل، ثم اختر المطالبة برقمها. تعرض القائمة عشرًا: إن لم تجدها فاكتب الرقم كاملًا.",
+    "Expected": "المتوقَّع",
+    "Result": "النتيجة",
+    "PP ICP Remittance": "إشعار السداد",
+    "A payer's remittance advice, line by line; Match compares each line with its claim and counts it once. Put a mistake right here: correct the line, save, and press Match again. The money itself is the store's own payment from the payer's customer record.": "إشعار سداد الجهة الدافعة سطرًا سطرًا؛ يقارن زر «مطابقة» كل سطر بمطالبته ويحتسبه مرة واحدة. صحّح الخطأ هنا: صحّح السطر واحفظ واضغط «مطابقة» مرة أخرى. أما المبلغ نفسه فيسجّله المتجر دفعةً مستلمة من سجل العميل الخاص بالجهة الدافعة.",
+    "Payer's reference": "مرجع الجهة الدافعة",
+    "Received on": "تاريخ الاستلام",
+    "Open": "مفتوح",
+    "Matched": "مُطابَق",
+    "Partly matched": "مُطابَق جزئيًا",
+    "Barred from sales a third party pays": "ممنوع من المبيعات التي تدفعها جهة خارجية",
+    "Such a customer can buy only as a cash customer: no payer is asked.": "لا يستطيع هذا العميل الشراء إلا كعميل نقدي: لا تُسأل أي جهة دافعة.",
+    "Build claims": "إنشاء المطالبات",
+    "Make claims from the sales booked on a payer since the last press?": "إنشاء مطالبات من المبيعات المقيّدة على جهة دافعة منذ آخر ضغطة؟",
+    "Make the claims file": "إنشاء ملف المطالبات",
+    "Put every Ready claim of this payer in a claims file, and mark them sent?": "وضع كل مطالبة «جاهزة» لهذه الجهة الدافعة في ملف مطالبات، وتعليمها مُرسَلة؟",
+    "Match": "مطابقة",
+    "Match each line with its claim?": "مطابقة كل سطر بمطالبته؟",
+    "Mark ready": "تعليمها جاهزة",
+    "Mark this claim ready for the next claims file? It is refused while anything its payer needs is missing.": "تعليم هذه المطالبة جاهزة لملف المطالبات التالي؟ يُرفض ذلك ما دام ينقصها شيء تحتاج إليه جهتها الدافعة.",
+    "Settle as it stands": "تسويتها على حالها",
+    "Close this short-paid claim as paid? The shortfall stays on the payer's account for your accountant.": "إقفال هذه المطالبة المدفوعة دون المستحق على أنها مدفوعة؟ يبقى النقص في حساب الجهة الدافعة لمحاسبك.",
+    "Bill to the customer": "تحميله على العميل",
+    "Bill what the payer did not pay to the customer, on their own sale?": "هل تريد تحميل ما لم تدفعه الجهة الدافعة على العميل، على البيع الخاص به؟",
+    "Make a sponsor report": "إنشاء تقرير للراعي",
+    "Make a report of the last twelve months of this plan for its sponsor?": "هل تريد إنشاء تقرير عن آخر اثني عشر شهرًا لهذه الخطة من أجل راعيها؟",
+    "Match a remittance": "مطابقة إشعار سداد",
+    "PP ICP Claims": "المطالبات",
+    "PP ICP Rejected and short-paid claims": "المطالبات المرفوضة والمدفوعة دون المستحق",
+    "PP ICP Incomplete claims": "المطالبات غير المكتملة",
+    "PP ICP Remittances": "إشعارات السداد",
+    "PP ICP Payer share by month": "حصة الجهة الدافعة حسب الشهر",
+    "PP ICP Claims by status": "المطالبات حسب الحالة",
+    "the payer service reads booked and returned sales, and their payer details, to make and reduce claims": "تقرأ خدمة الجهة الدافعة المبيعاتِ المقيّدة والمرتجعة وتفاصيل جهاتها الدافعة، لإنشاء المطالبات وتخفيضها",
+    "PP ICP Claims Clerk": "موظف المطالبات",
+    "PP ICP Member Import": "استيراد المستفيدين",
+    "PP ICP": "الجهة الدافعة الخارجية",
+    "PP ICP a member is enrolled once": "يُسجَّل المستفيد مرة واحدة",
+    "Already enrolled: this customer is on this plan with this member number and this Valid from. To change it, open that member.": "مسجَّل من قبل: هذا العميل على هذه الخطة برقم العضوية نفسه وبتاريخ «ساري من» نفسه. لتغييره افتح سجل ذلك المستفيد.",
+    "PP ICP Integration": "خدمة الجهة الدافعة"
    }
   }
  ]

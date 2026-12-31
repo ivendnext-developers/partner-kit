@@ -313,6 +313,186 @@ class WhoMayBuyOnCover(unittest.TestCase):
         self.assertEqual(r1, "GEN-S1")
 
 
+TWO = [{"item_group": "Local", "covered": 1, "copay_percent": 10}, {"item_group": "Imported", "covered": 1, "copay_percent": 40}]
+
+
+class ShareByProduct(unittest.TestCase):
+    """A formulary row's own co-pay %. The sale: a local medicine of 300.00 at 10%, an imported one of 200.00 at 40%."""
+
+    def answer(self, rows=TWO, lines=(("LOC", "Local", 300, 0), ("IMP", "Imported", 200, 0)), **pkw):
+        req = shaped_sale(lines=[dict(line_id=str(i), item_code=c, item_group=g, qty=1, amount=a, discount=d) for i, (c, g, a, d) in enumerate(lines, 1)])
+        a = C.coverage(req, plan(**dict(dict(formulary=rows, copay_percent=20, copay_order=C.AFTER_DISCOUNT), **pkw)), MEMBER, False)
+        self.assertEqual(sum(Decimal(l["payer_share"]) for l in a["lines"]), Decimal(a["totals"]["payer_share"]))
+        return [l["payer_share"] for l in a["lines"]]
+
+    def test_each_line_has_its_own(self):
+        self.assertEqual(self.answer(), ["270.00", "120.00"])
+
+    def test_an_empty_one_is_the_plans_and_no_copay_is_none(self):
+        self.assertEqual(self.answer([{"item_group": "Local", "covered": 1, "copay_percent": 0}, TWO[1]]), ["240.00", "120.00"])
+        self.assertEqual(self.answer([{"item_group": "Local", "covered": 1, "no_copay": 1}, TWO[1]]), ["300.00", "120.00"])
+
+    def test_an_items_own_row_wins_over_its_groups_and_a_parent_group_does_not_match(self):
+        self.assertEqual(self.answer([*TWO, {"item_code": "IMP", "covered": 1, "copay_percent": 50}]), ["270.00", "100.00"])
+        self.assertEqual(self.answer([*TWO, {"item_code": "IMP", "covered": 1}]), ["270.00", "160.00"])          # its own row, with the plan's 20%
+        self.assertEqual(self.answer([{"item_group": "All Item Groups", "covered": 1, "copay_percent": 40}], covers=C.EVERY_ITEM), ["240.00", "160.00"])
+
+    def test_on_a_plan_of_every_item_the_rows_say_what_differs(self):
+        self.assertEqual(self.answer(TWO[1:], covers=C.EVERY_ITEM), ["240.00", "120.00"])
+
+    def test_the_limit_is_shared_by_what_each_costs(self):
+        # 400 of 500: 240 of the local, 160 of the imported; co-pay 24 and 64; the 100 past the limit is the customer's
+        self.assertEqual(self.answer(invoice_upper_limit=400), ["216.00", "96.00"])
+
+    def test_the_maximum_copay_takes_each_down_alike(self):
+        self.assertEqual(self.answer(invoice_upper_limit=400, max_patient_amount=66), ["222.00", "112.00"])      # 88 of co-pay becomes 66: 18 and 48
+        self.assertEqual(self.answer(invoice_upper_limit=400, max_patient_amount=88), ["216.00", "96.00"])
+
+    def test_before_the_discount_each_lines_copay_is_of_its_own_price(self):
+        lines = (("LOC", "Local", 270, 30), ("IMP", "Imported", 100, 100))                      # 30 of 300, and 80 of 200
+        self.assertEqual(self.answer(lines=lines, copay_order=C.BEFORE_DISCOUNT), ["240.00", "20.00"])
+
+    def test_a_copay_never_passes_its_own_line(self):
+        rows = [TWO[0], {"item_group": "Imported", "covered": 1, "copay_percent": 100}]        # 200 of a line that costs 100: 100, and none of the other's
+        lines = (("LOC", "Local", 300, 0), ("IMP", "Imported", 100, 100))
+        self.assertEqual(self.answer(rows, lines=lines, copay_order=C.BEFORE_DISCOUNT), ["270.00", "0.00"])
+
+    def test_one_share_on_the_sale_splits_as_a_plan_with_that_share(self):
+        """Every rule combination: rows that all say 20% split to the cent as the plan's own 20% does."""
+        for combo in itertools.product(*[v for k, v in GRID.items() if k != "copay_percent"]):
+            kw = dict(zip([k for k in GRID if k != "copay_percent"], combo))
+            p, req = grid_case(copay_percent=20, **kw)
+            q = dict(p, copay_percent=70, formulary=[dict(r, copay_percent=20) for r in p["formulary"]])
+            self.assertEqual(C.coverage(req, q, MEMBER, False)["lines"], C.coverage(req, p, MEMBER, False)["lines"], kw)
+
+    def test_every_combination_with_two_shares_and_free_units_adds_up(self):
+        n = 0
+        for combo in itertools.product(*GRID.values(), (0, 5, 40), (0, 1)):
+            kw, own, program = dict(zip(GRID, combo)), combo[-2], combo[-1]
+            p, req = grid_case(**kw)
+            p["formulary"][0]["copay_percent"] = own
+            p.update(buy_units=2 * program, free_units=program)
+            a = C.coverage(req, p, MEMBER, False)
+            pay = Decimal(a["totals"]["payer_share"])
+            with self.subTest(**{k: str(v) for k, v in kw.items()}, own=own, program=program):
+                self.assertEqual(sum(Decimal(l["payer_share"]) for l in a["lines"]), pay)
+                self.assertEqual(pay + Decimal(a["totals"]["patient_share"]), sum(Decimal(str(l["amount"])) for l in req["lines"]))
+                for l, r in zip(a["lines"], req["lines"]):
+                    self.assertTrue(0 <= Decimal(l["payer_share"]) <= Decimal(str(r["amount"])))
+                if kw["invoice_upper_limit"]:
+                    self.assertLessEqual(pay, kw["invoice_upper_limit"])
+                if kw["max_patient_amount"]:
+                    self.assertLessEqual(Decimal(a["rules"]["copay"]), kw["max_patient_amount"])
+            n += 1
+        self.assertEqual(n, 1728 * 6)
+
+    def test_an_exact_half_cent_rounds_up_as_it_does_for_one_share(self):
+        # 41.85 less 10% and 52.00 less 20% is 37.665 + 41.60 = 79.265, whatever the discount and the order it is compared in
+        rows = [{"item_code": "A", "covered": 1, "copay_percent": 10}, {"item_group": "Medicine", "covered": 1}]
+        for da, db in ((0, 0), ("0.37", "20.34"), ("0.74", "21.47"), ("1.48", "23.73")):
+            lines = (("A", "Medicine", Decimal("41.85"), Decimal(da)), ("B", "Medicine", Decimal("52.00"), Decimal(db)))
+            for order in (C.BEFORE_LIMIT, C.AFTER_LIMIT):
+                self.assertEqual(sum(map(Decimal, self.answer(rows, lines=lines, discount_order=order))), Decimal("79.27"), (da, db, order))
+
+    def test_a_line_with_no_copay_costs_the_customer_not_one_cent(self):
+        rows = [{"item_code": "A", "covered": 1, "no_copay": 1}, {"item_group": "Medicine", "covered": 1}]
+        for a, b, c in itertools.product(("0.01", "33.33", "100.00"), ("7.77", "33.35", "4.01"), ("0.05", "12.34", "9.99")):
+            lines = [(k, "Medicine", Decimal(v), 0) for k, v in (("A", a), ("B", b), ("C", c))]
+            self.assertEqual(self.answer(rows, lines=lines, copay_percent=33)[0], a)
+
+
+class Program(unittest.TestCase):
+    """*After 2 units bought, 1 is free*, on packs of 100.00; ``held`` is what the service counted before the sale."""
+
+    def answer(self, *lines, held=None, **pkw):
+        req = shaped_sale(program=held, lines=[dict(line_id=f"L{i}", item_code=c, item_group="Medicine", qty=Decimal(q) / cf, conversion_factor=cf,
+                                                    amount=Decimal(q) * 100, discount=0) for i, (c, q, cf) in enumerate(lines, 1)])
+        p = plan(**dict(dict(covers=C.EVERY_ITEM, formulary=[], copay_percent=100, buy_units=2, free_units=1), **pkw))
+        return C.coverage(req, p, MEMBER, False)["lines"]
+
+    def shares(self, *lines, **kw):
+        return [(l["payer_share"], str(l["free_qty"])) for l in self.answer(*lines, **kw)]
+
+    def test_the_third_is_free_and_the_count_starts_again(self):
+        got = [self.shares(("A", 1, 1), held={"A": {"bought": b, "free": f}})[0] for b, f in ((0, 0), (1, 0), (2, 0), (2, 1), (3, 1), (4, 1), (4, 2))]
+        self.assertEqual([g[0] for g in got], ["0", "0", "100.00", "0", "0", "100.00", "0"])
+
+    def test_three_at_once_and_seven_at_once(self):
+        self.assertEqual(self.shares(("A", 3, 1)), [("100.00", "1")])
+        self.assertEqual(self.shares(("A", 7, 1)), [("200.00", "2")])
+        self.assertEqual(self.shares(("A", 2, 1), ("A", 1, 1), ("B", 2, 1)), [("0", "0"), ("100.00", "1"), ("0", "0")])       # each item by itself
+
+    def test_what_is_bought_pays_its_copay_and_the_free_one_none(self):
+        self.assertEqual(self.shares(("A", 3, 1), copay_percent=20), [("260.00", "1")])
+        rows = [{"item_code": "A", "covered": 1, "extra_pay": 5}]
+        self.assertEqual(self.shares(("A", 3, 1), copay_percent=20, formulary=rows)[0][0], "252.00")              # 5 of each of the two, then 20% of 190
+
+    def test_a_full_copay_with_a_maximum_is_not_the_customers_whole(self):
+        # three packs, one free: 100% of the two is 200, and the customer pays 66 of it at most
+        self.assertEqual(self.shares(("A", 3, 1), max_patient_amount=66), [("234.00", "1")])
+
+    def test_the_count_is_in_stock_units(self):
+        self.assertEqual(self.shares(("A", 30, 10), buy_units=20, free_units=10), [("1000.00", "10")])            # three strips of ten
+
+    def test_a_free_pack_obeys_the_plans_ceilings(self):
+        self.assertEqual(self.shares(("A", 1, 1), held={"A": {"bought": 2}}, invoice_upper_limit=60)[0][0], "60.00")
+
+    def test_the_most_units_of_a_customer(self):
+        def got(used, qty=2, **kw):
+            (l,) = self.answer(("A", qty, 1), held={"A": {"used": used}}, copay_percent=20, buy_units=0, patient_units=3, patient_days=30, **kw)
+            return l["payer_share"], l["covered_qty"], l["reason"], l["message"]
+        said = "Generic Plan covers 3 of A for one customer in 30 days: the customer pays the rest."
+        self.assertEqual(got(1), ("160.00", "2", None, None))
+        self.assertEqual(got(2), ("80.00", "1", "over_limit", said))
+        self.assertEqual(got(3)[1:], ("0", "over_limit", said))
+        self.assertEqual(got(5)[0], "0")
+
+    def test_where_the_customer_pays_what_they_buy_the_limit_counts_the_free_ones(self):
+        kw = dict(patient_units=1, patient_days=0)
+        self.assertEqual(self.shares(("A", 3, 1), held={"A": {"used": 0}}, **kw), [("100.00", "1")])
+        (l,) = self.answer(("A", 1, 1), held={"A": {"bought": 4, "free": 1, "used": 1}}, **kw)
+        self.assertEqual((l["payer_share"], l["message"]), ("0", "Generic Plan covers 1 of A for one customer: the customer pays the rest."))
+        self.assertEqual(self.shares(("A", 6, 1), **kw), [("100.00", "1")])
+
+    def test_the_cashier_reads_how_many_are_left_to_buy(self):
+        def said(qty=1, **held):
+            return self.answer(("A", qty, 1), held={"A": held})[0]["message"]
+        self.assertEqual(said(), "1 more of A to buy on Generic Plan before one is free: the customer pays it.")
+        self.assertEqual(said(bought=1), "The next A is free on Generic Plan: the customer pays this one.")
+        self.assertEqual(said(bought=2, free=1), "1 more of A to buy on Generic Plan before one is free: the customer pays it.")
+
+    def test_the_till_promises_no_other_free_one_past_the_most_units(self):
+        kw = dict(patient_units=4, patient_days=365, held={"A": {"bought": 8, "free": 4, "used": 4}})
+        said = "Generic Plan covers 4 of A for one customer in 365 days: the customer pays the rest."
+        for qty in (1, 2, 3):
+            (l,) = self.answer(("A", qty, 1), **kw)
+            self.assertEqual((l["payer_share"], l["reason"], l["message"], l["why"]), ("0", "over_limit", said, said), qty)
+
+    def test_a_large_quantity_is_counted_at_once(self):
+        self.assertEqual(self.shares(("A", 3_000_001, 1), buy_units=2)[0][1], "1000000")
+
+    def test_counted_unit_by_unit_or_at_once_it_is_the_same(self):
+        for buy, gift, qty, bought in itertools.product((1, 2, 5), (1, 2, 3), (1, 4, 11, 23), (0, 1, 3)):
+            one, all_ = ({"bought": Decimal(bought), "free": Decimal(0)} for _ in "ab")
+            each = sum(C.take_free(one, Decimal(buy), Decimal(gift), Decimal(1)) for _ in range(qty))
+            self.assertEqual((each, one), (C.take_free(all_, Decimal(buy), Decimal(gift), Decimal(qty)), all_))
+            self.assertLessEqual(one["free"], one["bought"] // buy * gift)
+
+    def test_what_comes_back_is_whole_units_and_all_of_them_with_the_last(self):
+        self.assertEqual([C.give_back(1, 3, n) for n in (0, 1, 2, 3)], [0, 0, 1, 1])
+        self.assertEqual([C.give_back(1, 2, n) for n in (1, 2)], [0, 1])
+
+    def test_the_answers_code_names_the_free_units_and_fits_the_door(self):
+        ctx = dict(currency_exponent=2, tax_included=True, customer="C1", currency="EGP", sale_ref="S1", date=TODAY, total_minor=30000 * 12,
+                   lines=[dict(line_id=f"L{i}", item_code=f"I{i}", item_group="M", qty=3, uom="Nos", conversion_factor=1, rate_minor=10000,
+                               discount_minor=0, amount_minor=30000) for i in range(1, 13)])
+        out = C.door_coverage(ctx, plan(covers=C.EVERY_ITEM, formulary=[], copay_percent=100, buy_units=2, free_units=1), MEMBER, False)
+        self.assertLessEqual(len(out["code"]), 140)
+        self.assertEqual(C.free_of(out["code"]), {i: 1 for i in range(1, C.FREE_LINES + 1)})        # the others' stay owed
+        self.assertEqual(C.free_of("allowance;free:L1=1,L12=0.5"), {1: 1, 12: Decimal("0.5")})
+        self.assertEqual([C.free_of(c) for c in (None, "", "allowance")], [{}, {}, {}])
+
+
 CLAIM = [{"line_id": "1", "qty": 6, "amount": "540", "payer_share": "427.86"},
          {"line_id": "2", "qty": 5, "amount": "360", "payer_share": "264.14"}]
 
@@ -408,6 +588,9 @@ class PlanCheck(unittest.TestCase):
                                 covers="z", formulary=[{"item_code": "A", "item_group": "G"}, {"item_code": "B",
                                                                                                 "extra_pay": -1}]))
         self.assertEqual(len(bad), 7)
+        bad = C.check_plan(plan(buy_units=2, patient_units=-1, formulary=[{"item_code": "A", "copay_percent": 120},
+                                                                          {"item_code": "B", "copay_percent": 5, "no_copay": 1}]))
+        self.assertEqual(len(bad), 4)
 
 
 if __name__ == "__main__":

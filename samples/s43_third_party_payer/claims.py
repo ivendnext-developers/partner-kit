@@ -2,10 +2,12 @@
 
     build_claim(sale, payer, member)        a claim from a sale the payer door booked (payer.md §4b: what it stores)
     apply_return(claim, split)              a return's give-back on its claim's lines
-    claims_file(claims, payer)              the generic payer's claims file (CSV), one row per claim line, each claim
-                                            named by its sale's own number and each line by its position on the sale
+    claims_file(claims, payer)              a payer's claims file (CSV), one row per claim line, each claim named by its
+                                            sale's own number and each line by its position on the sale; in the payer's
+                                            own columns where it has picked them
     move(claim, to, **why)                  a status change, refused in words when the flow does not allow it
     match_remittance(lines, claims)         a payer's remittance against its claims: expected against received
+    by_month(lines), sponsor_report(...)    a plan's claims by month: patients, units, free units, amount
 
 Pure functions over plain dicts: the service (service/app.py) reads and writes the shop's records with them, the tests
 call them with fixtures.
@@ -24,9 +26,11 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import date
 from decimal import Decimal
 
-from copay import D, ZERO
+from copay import D, ZERO, give_back
+from words import say
 
 META = ("owner", "creation", "modified", "modified_by", "docstatus", "idx", "parent", "parentfield", "parenttype",
         "doctype")
@@ -61,15 +65,24 @@ FLOW = {
     BILLED: (),
     RETURNED: (),
 }
-LINE_FIELDS = ("line_id", "line_no", "item_code", "gtin", "qty", "uom", "amount", "payer_share", "patient_share", "dose",
-               "frequency")
+LINE_FIELDS = ("line_id", "line_no", "item_code", "gtin", "qty", "uom", "units", "free_units", "amount", "payer_share",
+               "patient_share", "dose", "frequency")
 # what of a claim, beside its lines, a claims file and the marking of it need
 FILE_HEAD = ("name", "claim_ref", "status", "payer", "sale_doctype", "sale", "sale_date", "store", "member_number", "card_serial",
              "policy_number", "prescription", "prescriber", "prescriber_licence", "payer_share", "received", "returns",
-             "resubmissions", "batch", "creation", "modified")
+             "resubmissions", "batch", "creation", "modified", "approval")
 FILE_COLUMNS = ("claim_ref", "sale_date", "store", "member_number", "card_serial", "policy_number", "prescription",
                 "prescriber", "prescriber_licence", "line", "item_code", "gtin", "qty", "uom", "dose", "frequency",
                 "amount", "payer_share", "patient_share")
+# a payer's own columns (its *Columns of the claims file*): each *Shows* in the manifest's words, and what it is on a claim or its line
+FIXED = "The same text on every row"
+SHOWS = {"Sale number": "claim_ref", "Sale date": "sale_date", "Store": "store", "Customer": "customer", "Plan": "plan",
+         "Member number": "member_number", "Card serial number": "card_serial", "Policy number": "policy_number",
+         "Prescription": "prescription", "Prescriber": "prescriber", "Prescriber licence": "prescriber_licence",
+         "Approval number": "approval", "Line": "line", "Item": "item_code", "GTIN": "gtin", "Qty": "qty", "Unit": "uom", "Dose": "dose",
+         "Frequency": "frequency", "Amount": "amount", "Payer share": "payer_share", "Customer share": "patient_share", FIXED: ""}
+DATES = {"YYYY-MM-DD": "%Y-%m-%d", "DD/MM/YYYY": "%d/%m/%Y", "MM/DD/YYYY": "%m/%d/%Y", "DD-MM-YYYY": "%d-%m-%Y", "DD.MM.YYYY": "%d.%m.%Y",
+         "YYYYMMDD": "%Y%m%d"}
 
 
 def build_claim(sale: dict, payer: dict, member: dict) -> dict:
@@ -77,7 +90,8 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
 
     sale (the door's record of the sale, payer.md §4b): {doctype, name, posting_date, store, customer, claim_ref,
       payer, plan, member, prescription, prescriber, prescriber_licence, is_return,
-      lines: [{line_id, line_no, item_code, gtin, qty, uom, amount, payer_share, patient_share, dose?, frequency?}]}
+      lines: [{line_id, line_no, item_code, gtin, qty, uom, units, free_units, amount, payer_share, patient_share, dose?,
+               frequency?}]} (units: what the plan paid part of, in the item's stock unit; free_units: of them, a program's)
       (line_id: the sale line's own row, which a return names; line_no: its position on the sale, which the file names)
     payer: the payer record (its needs_* ticks); member: the member record, {} when it is gone since the sale (a link to a record that
       is not there is refused, and the payer would never be billed).
@@ -93,14 +107,14 @@ def build_claim(sale: dict, payer: dict, member: dict) -> dict:
         "sale": sale["name"], "sale_date": sale.get("posting_date"), "store": sale.get("store"),
         "member_number": member.get("member_number"), "card_serial": member.get("card_serial"),
         "policy_number": member.get("policy_number"), "prescription": sale.get("prescription"),
-        "prescriber": sale.get("prescriber"), "prescriber_licence": sale.get("prescriber_licence"),
+        "prescriber": sale.get("prescriber"), "prescriber_licence": sale.get("prescriber_licence"), "approval": sale.get("approval"),
         "lines": lines, "total": str(sum((D(l["amount"]) for l in lines), ZERO)),
         "payer_share": str(sum((D(l["payer_share"]) for l in lines), ZERO)),
         "patient_share": str(sum((D(l.get("patient_share")) for l in lines), ZERO)), "received": "0", "billed_back": "0",
     }
     missing = what_is_missing(claim, payer)
     claim["status"] = INCOMPLETE if missing else READY
-    gone = [] if member else [f"no plan member when the claim was made (its number ended in {sale.get('member_label') or '?'})"]
+    gone = [] if member else [say("no plan member when the claim was made (its number ended in {label})", label=sale.get("member_label") or "?")]
     claim["incomplete_reason"] = "; ".join(missing + gone)      # said on a Ready claim too: its payer may ask whose it is
     return claim
 
@@ -120,18 +134,18 @@ def what_is_missing(claim: dict, payer: dict) -> list[str]:
     """What the claim's payer needs that the claim does not carry, in words."""
     miss = []
     if int(payer.get("needs_member_number") or 0) and not claim.get("member_number"):
-        miss.append("the member number")
+        miss.append(say("the member number"))
     if int(payer.get("needs_card_serial") or 0) and not claim.get("card_serial"):
-        miss.append("the card serial number")
+        miss.append(say("the card serial number"))
     if int(payer.get("needs_prescription") or 0) and not claim.get("prescription"):
-        miss.append("the prescription")
+        miss.append(say("the prescription"))
     for l in claim.get("lines") or []:
         if int(payer.get("needs_gtin") or 0) and not l.get("gtin"):
-            miss.append(f"the GTIN of line {line_no(l)} ({l['item_code']})")
+            miss.append(say("the GTIN of line {line} ({item})", line=line_no(l), item=l["item_code"]))
         if int(payer.get("needs_dose_frequency") or 0) and not (l.get("dose") and l.get("frequency")):
-            miss.append(f"the dose and frequency of line {line_no(l)} ({l['item_code']})")
+            miss.append(say("the dose and frequency of line {line} ({item})", line=line_no(l), item=l["item_code"]))
     if not claim.get("lines"):
-        miss.append("a line the payer pays part of")
+        miss.append(say("a line the payer pays part of"))
     return miss
 
 
@@ -158,18 +172,18 @@ def move(claim: dict, to: str, **why) -> dict:
     if to not in STATUSES:
         raise ValueError(f"'{to}' is not a claim status.")
     if to not in FLOW[claim["status"]]:
-        raise ValueError(f"A claim that is {claim['status']} cannot become {to}.")
+        raise ValueError(say("A claim that is {status} cannot become {to}.", status=say(claim["status"]), to=say(to)))
     if to == REJECTED and not why.get("reason"):
-        raise ValueError("A rejected claim keeps the payer's reason.")
+        raise ValueError(say("A rejected claim keeps the payer's reason."))
     if to == READY and claim.get("lines") and D(claim.get("payer_share")) <= 0:
-        raise ValueError("Nothing is left to claim: all of it came back.")
+        raise ValueError(say("Nothing is left to claim: all of it came back."))
     if to == READY and what_is_missing(claim, why.get("payer") or {}):
-        raise ValueError("The claim still lacks: " + "; ".join(what_is_missing(claim, why["payer"])) + ".")
+        raise ValueError(say("The claim still lacks: {missing}.", missing="; ".join(what_is_missing(claim, why["payer"]))))
     if to == BILLED:
         due = D(claim["payer_share"]) - D(claim.get("received"))
         if due <= 0:
-            raise ValueError("Nothing is left to bill back to the patient." + (
-                " Press Settle as it stands to close the claim." if claim["status"] == SHORT else ""))
+            raise ValueError(say("Nothing is left to bill back to the patient.") + (
+                say(" Press Settle as it stands to close the claim.") if claim["status"] == SHORT else ""))
         claim["billed_back"] = str(due)
     if to == REJECTED:
         claim["rejection_reason"] = why["reason"]
@@ -180,12 +194,15 @@ def move(claim: dict, to: str, **why) -> dict:
 
 
 def claims_file(claims: list[dict], payer: dict) -> str:
-    """The generic payer's claims file: CSV, one row per claim line, every claim Ready (a corrected one goes again),
-    none Incomplete. A payer's own format (NPHIES' FHIR, eClaimLink's XML, NHIA's form) is a partner's: it reads the same
-    claims."""
+    """The payer's claims file: CSV, one row per claim line, every claim Ready (a corrected one goes again), none Incomplete.
+    ``payer``: {code, columns?: [{shows, heading?, text?}], date_format?}. With no columns of its own it is the standard file
+    (``FILE_COLUMNS``); a payer whose claims are no table (NPHIES' FHIR, eClaimLink's XML) is a partner's: it reads the same claims."""
+    own = [c for c in payer.get("columns") or [] if c.get("shows") in SHOWS]
+    cols = [(c.get("heading") or ("" if c["shows"] == FIXED else c["shows"]), SHOWS[c["shows"]], c.get("text")) for c in own] or [(k, k, None) for k in FILE_COLUMNS]
+    day = DATES.get(payer.get("date_format") or "", "")
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
-    w.writerow(FILE_COLUMNS)
+    w.writerow([heading for heading, _, _ in cols])
     for c in claims:
         if c["status"] != READY or c["payer"] != payer.get("code", c["payer"]):
             continue
@@ -197,7 +214,9 @@ def claims_file(claims: list[dict], payer: dict) -> str:
                        **{k: l.get(k) for k in ("item_code", "gtin", "qty", "uom", "dose", "frequency", "amount",
                                                 "patient_share")})
             row["payer_share"] = str(share)
-            w.writerow([row.get(k) for k in FILE_COLUMNS])
+            if day and row.get("sale_date"):
+                row["sale_date"] = date.fromisoformat(str(row["sale_date"])).strftime(day)
+            w.writerow([row.get(k) if k else text for _, k, text in cols])
     return out.getvalue()
 
 
@@ -298,7 +317,7 @@ def count(claim: dict, remittance: str, lines: list[dict]) -> str | None:
 def standing(claim: dict) -> str:
     """A claim's status in a remittance line's words, for a line whose claim counted it before."""
     due = D(claim["payer_share"]) - D(claim.get("received"))
-    return f"{SHORT} (still {money(due)} due)" if claim["status"] == SHORT else claim["status"]
+    return say("{status} (still {due} due)", status=say(SHORT), due=money(due)) if claim["status"] == SHORT else say(claim["status"])
 
 
 def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None) -> str:
@@ -308,14 +327,53 @@ def settle(claim: dict, paid, rejected: bool = False, reason: str | None = None)
     due = D(claim["payer_share"]) - D(claim["received"])
     to = REJECTED if rejected and D(paid) == 0 else (PAID if due <= 0 else SHORT)
     if to == claim["status"] == SHORT:
-        return f"{SHORT} (still {money(due)} due)"
+        return say("{status} (still {due} due)", status=say(SHORT), due=money(due))
     try:
-        move(claim, to, reason=reason or "rejected by the payer")
+        move(claim, to, reason=reason or say("rejected by the payer"))
     except ValueError:
-        return f"{to} recorded on a claim that is {claim['status']}: check it"
+        return say("{to} recorded on a claim that is {status}: check it", to=say(to), status=say(claim["status"]))
     if to == REJECTED and D(claim["payer_share"]) <= 0 and not D(claim["received"]):      # all of it came back meanwhile
         claim["status"] = to = RETURNED
-    return to + (" (paid more than was due)" if due < 0 else "")
+    return say(to) + (say(" (paid more than was due)") if due < 0 else "")
+
+
+REPORT_COLUMNS = ("month", "patients", "units", "free_units", "amount")
+PATIENT_COLUMNS = ("month", "customer", "member_number", "units", "free_units", "amount")
+
+
+def by_month(lines: list[dict]) -> dict:
+    """{(month, customer): {units, free_units, amount, member_number}} of a plan's claim lines ({sale_date, customer,
+    member_number, qty, units, free_units, payer_share, payer_back}), less what came back; a sale that came back whole is left out."""
+    out = {}
+    for l in lines:
+        paid, back = D(l.get("payer_share")), D(l.get("payer_back"))
+        if paid <= back:
+            continue
+        units, free = D(l.get("units")) or D(l.get("qty")), D(l.get("free_units"))      # a claim made before 0.8.0 has no units
+        came = give_back(units, 1, round(back / paid, 3))                               # the money's own cents never tip a half
+        row = out.setdefault((str(l["sale_date"])[:7], l.get("customer") or ""), {"units": ZERO, "free_units": ZERO, "amount": ZERO})
+        row["units"] += units - came
+        row["free_units"] += free - give_back(free, units, came)
+        row["amount"] += paid - back
+        row["member_number"] = l.get("member_number") or row.get("member_number")
+    return out
+
+
+def sponsor_report(found: dict, months: list[str], patients: bool = False) -> str:
+    """The sponsor's report (CSV): a row a month, the months with no sale too, with how many patients and no patient's name;
+    or, with ``patients``, a row a month and patient."""
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(PATIENT_COLUMNS if patients else REPORT_COLUMNS)
+    for month in months:
+        rows_ = sorted((c, r) for (m, c), r in found.items() if m == month)
+        if patients:
+            for c, r in rows_:
+                w.writerow([month, c, r.get("member_number"), *(f"{r[k].normalize():f}" for k in ("units", "free_units")), money(r["amount"])])
+        else:
+            total = {k: sum((r[k] for _, r in rows_), ZERO) for k in ("units", "free_units", "amount")}
+            w.writerow([month, len(rows_), *(f"{total[k].normalize():f}" for k in ("units", "free_units")), money(total["amount"])])
+    return out.getvalue()
 
 
 def match_remittance(lines: list[dict], claims: dict[str, dict]) -> list[dict]:

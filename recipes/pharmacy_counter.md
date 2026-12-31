@@ -74,6 +74,9 @@ the state, so the service that answers presses keeps nothing.
    - a feed registration (no user named: the install makes a separate user for the app and names it), and a help address on each record type;
    - **a dispensing label** (`label_layouts`, below) and the three Item fields it prints, `<prefix>_strength`,
      `<prefix>_route` and `<prefix>_storage` (Data);
+   - **the same medicine from another maker** (1.6.0): two more Item fields, `<prefix>_ingredients` and `<prefix>_form`; a tick
+     `substitution_allowed` on the drug schedule; a read-only tick on *Item Alternative* that marks your rows; and *write* on Item and *read*, *create* and
+     *delete* on Item Alternative for your integration role;
    - **the erasure** (below): a keeping period on `<PREFIX> Settings` (`keep_years`, an Int with no default), a record
      type `<PREFIX> Erasure` with a table of patients, and two `desk_action` buttons on it for the Records Officer,
      answered by two `desk_action` subscriptions. The integration role gets *delete* on the patient, the prescription and
@@ -120,6 +123,8 @@ the state, so the service that answers presses keeps nothing.
    - the quantity cap per sale;
    - the prescription: known, this customer's, active, in validity, a fill and quantity left, unchanged since its first
      dispense (a fingerprint);
+   - in place of the medicine prescribed (1.6.0): a line on no prescription that has the facts of one that is, where its schedules and
+     those of the one prescribed tick *Substitution allowed* and a pharmacist sells it. Count it against the prescribed line, and record both names;
    - the prescription's date: the check refuses prescriptions written on different days in one sale where a date is
      booked or typed. At the till it refuses a typed date that is not the prescription's, and an empty one where the
      schedule ticks *Its register books the prescription's date* (the sentence shows the date to type);
@@ -245,6 +250,19 @@ the state, so the service that answers presses keeps nothing.
    - The markets that name a dispensing label's contents: Abu Dhabi (from a bulk pack) and Dubai (a part pack) ask the
      lot and expiry, and Saudi Arabia's part pack also the storage conditions. Egypt's registration number is the
      manufacturer's outer pack, not this label. Elsewhere it is a general label.
+
+## The same medicine from another maker
+
+The till lists an item's alternatives from iVendNext's own *Item Alternative* records, so fill those rather than build a list of your own
+(`samples/s39_pharmacy_counter/substitutes.py`, `Service.match`):
+
+- **Compare facts, never names:** the active ingredients, the strength, the form and the stock unit, each as the retailer typed it. Where a
+  text can be read two ways, do not guess: a missed match is typed again, a wrong one is dispensed.
+- **Mark your rows** with a field of your own, and make and delete those alone. Leave a pair for which a person made a record.
+- **Tick *Allow Alternative Item* on both items first,** or the site refuses the record (417). A template is refused as an alternative.
+- **Work the difference out from scratch each time:** read the items with facts and the records, then write what differs. Nothing is kept
+  between two passes, so a pass cut short is finished by the next.
+- **The site before your update has no such fields** and answers 417 to a list that names one: leave it alone.
 
 ## After the keeping period
 

@@ -57,6 +57,37 @@ def answer(**kw):
                       {"title": "Generic Insurer", "active": 1})
 
 
+class SponsorReport(unittest.TestCase):
+    """A plan's claims by month: patients, units, free units, amount, less what came back."""
+
+    LINES = [dict(sale_date="2026-09-30", customer="Ama", member_number="7", qty=1, units="1", free_units="1", payer_share="100", payer_back="0"),
+             dict(sale_date="2026-10-01", customer="Ama", member_number="7", qty=3, units="3", free_units="1", payer_share="260", payer_back="0"),
+             dict(sale_date="2026-10-09", customer="Ama", member_number="7", qty=1, units="1", free_units="0", payer_share="80", payer_back=None),
+             dict(sale_date="2026-10-09", customer="Kofi", member_number="8", qty=3, units="3", free_units="1", payer_share="100", payer_back="33.33"),
+             dict(sale_date="2026-10-20", customer="Esi", member_number="9", qty=1, units="1", free_units="1", payer_share="100", payer_back="100")]
+
+    def test_a_month_has_its_patients_once_and_what_came_back_is_off(self):
+        text = K.sponsor_report(K.by_month(self.LINES), ["2026-08", "2026-09", "2026-10"])
+        self.assertEqual(text, "month,patients,units,free_units,amount\n2026-08,0,0,0,0.00\n2026-09,1,1,1,100.00\n2026-10,2,6,2,406.67\n")
+        self.assertFalse(any(who in text for who in ("Ama", "Kofi", "Esi")))
+
+    def test_the_patients_file_has_a_row_each(self):
+        text = K.sponsor_report(K.by_month(self.LINES), ["2026-10"], patients=True)
+        self.assertEqual(text, "month,customer,member_number,units,free_units,amount\n2026-10,Ama,7,4,1,340.00\n2026-10,Kofi,8,2,1,66.67\n")
+
+    def test_the_cent_of_a_part_return_never_tips_a_free_unit(self):
+        """One of two packs came back, one of them free: the till still counts the free one as given, whatever the odd cent."""
+        for share, back in (("33.34", "16.67"), ("33.35", "16.68"), ("33.33", "16.67")):
+            line = [dict(sale_date="2026-10-01", customer="Ama", units="2", free_units="1", payer_share=share, payer_back=back)]
+            self.assertTrue(K.sponsor_report(K.by_month(line), ["2026-10"]).splitlines()[1].startswith("2026-10,1,1,1,"), share)
+            line[0]["units"] = "1"                      # the patient paid the other one whole: the plan paid the free one alone
+            self.assertTrue(K.sponsor_report(K.by_month(line), ["2026-10"]).splitlines()[1].startswith("2026-10,1,1,1,"), share)
+
+    def test_a_claim_made_before_units_were_kept_counts_its_quantity(self):
+        old = [dict(sale_date="2026-10-01", customer="Ama", qty=2, units=None, free_units=None, payer_share="50", payer_back=None)]
+        self.assertEqual(K.sponsor_report(K.by_month(old), ["2026-10"]).splitlines()[1], "2026-10,1,2,0,50.00")
+
+
 class DataSets(unittest.TestCase):
     def test_every_data_set_passes_its_check(self):
         for name in os.listdir(os.path.join(SAMPLE, "datasets")):

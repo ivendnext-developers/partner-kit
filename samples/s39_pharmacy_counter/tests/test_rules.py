@@ -491,9 +491,8 @@ class Patient(unittest.TestCase):
         self.assertIn("consent_date", R.strictest([rules["EGP"], SCHEDULES["POM"]])["ids"])
 
     def test_the_quantity_cap_per_sale_adds_the_items_lines(self):
-        c = ctx([line("TRAM", 15, 1), line("TRAM", 6, 2)], details={"Rx Number": "RX1"})
-        out = decide(c, shop(c, [rule("CD2", "POM")] * 2, [rx("RX1", "TRAM", 30)]))
-        self.assertIn("No more than 20", out["reason"])
+        c = ctx([line("LOZ", 1, 1), line("LOZ", 2, 2)])      # on no prescription, whose own check has the cap too
+        self.assertIn("No more than 2 ", decide(c, shop(c, [rule("PMED")] * 2))["reason"])
 
     def test_two_equal_lines_of_a_capped_item_are_both_recorded(self):
         c = ctx([line("TRAM", 10, 1), line("TRAM", 10, 2)], details={"Rx Number": "RX1"})

@@ -20,7 +20,10 @@ document checks (three), standard library only.
 On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json ``"runs": "function"``): it only answers presses, and
 it keeps nothing between them but a short copy of the shop's settings, schedules, item groups and its stores' walk-in
 customers. Every prescription, pharmacist, patient field and dispensing is a record in the shop, read with the
-app's integration key; the one record the service writes is its own ``<prefix> Dispensing``.
+app's integration key. A till's or the Desk's check writes one record, its own ``<prefix> Dispensing``.
+
+Every 15 minutes (1.6.0) a pass keeps the shop's *Item Alternative* rows in step with its medicines' facts (``Service.match``,
+``substitutes.py``): the till offers the medicines with the same active ingredients, strength and dosage form.
 
 Each route is checked with ITS OWN secret, the one the install made for that subscription (``<app>:sub:<key>``).
 
@@ -61,6 +64,7 @@ import copy
 import datetime
 import json
 import os
+import random
 import signal
 import sys
 import threading
@@ -80,7 +84,10 @@ import keepopen  # noqa: E402
 import rxrules  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
+import substitutes  # noqa: E402
 import testcall  # noqa: E402
+import words  # noqa: E402
+from words import say  # noqa: E402
 
 KEPT_TTL = 60          # the shop's settings, schedules and item groups, kept a minute per shop
 WALK_INS_TTL = 150     # 1.4.0: its walk-in customers: the sweep reads them each minute, so a sale finds them read already
@@ -97,6 +104,11 @@ SWEEP_EVERY = 60       # 0.1.6: seconds between two sweeps of each shop's open r
 SWEEP_DAYS = 3         # the reservations of these last days are swept; an older one waits for its patient's next check
 SWEEP_MAX = 50         # reservations read per shop and sweep, the newest first
 SWEEP_WRITES = 25      # statuses written per shop and sweep; the next sweep writes the rest
+MATCH_EVERY = 900      # 1.6.0: seconds between two passes that match medicines (app.json "schedule")
+MATCH_BY = 40.0        # seconds one shop's pass works; the next goes on where it stopped
+MATCH_READ = 15.0      # each read or write in it waits at most this
+MATCH_PAGE = 2000      # records read at once
+MATCH_WRITERS = 5
 #        route                   (secret key, point)
 ROUTES = {"/rxc/dispensary/fills-address": ("dispensary", "check"),   # 0.2.4's: and the prescriber's address
           "/rxc/dispensary/fills": ("dispensary", "check"),    # 0.1.6's: the date, the prescriber and the licence
@@ -193,8 +205,8 @@ class ShopApi:
         out = self._call(url, key, "GET", "/api/resource/" + _q(doctype) + "/" + _q(name), missing=True)
         return None if out is None else self._data(out, dict)
 
-    def insert(self, url, key, doctype, doc: dict) -> dict:
-        return self._data(self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc), dict)
+    def insert(self, url, key, doctype, doc: dict, timeout=READ_TIMEOUT) -> dict:
+        return self._data(self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc, timeout=timeout), dict)
 
     def update(self, url, key, doctype, name, values: dict, timeout=READ_TIMEOUT) -> dict:
         return self._data(self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values,
@@ -651,23 +663,106 @@ class Service:
         Released) without waiting for its patient's next visit. Run each minute by the schedule (app.json), or by the
         one-shop server's own loop; never by a till's check, whose 5 s are the decision's alone. Many shops: each shop
         claimed (``function.Claimed``), so two copies never sweep one shop at once. {shop: statuses written}."""
+        return self.each_shop("sweep", seconds, self.sweep)
+
+    def match_all(self, seconds: float = MATCH_EVERY) -> dict:
+        """1.6.0: every shop's medicines matched (``match``), while this call has the time. {shop: records written}."""
+        until = self.clock() + seconds - MATCH_BY - 5
+        return self.each_shop("match", seconds, lambda _name, shop: self.match(shop) if self.clock() < until else 0)
+
+    def each_shop(self, kind: str, seconds: float, work) -> dict:
         out = {}
         if not self.app:
-            out["-"] = self.sweep("-", self.shop)
+            out["-"] = work("-", self.shop)
             return out
-        store = function.Claimed(self.store, seconds, kind="sweep")
+        store = function.Claimed(self.store, seconds, kind=kind)
 
         def one(site):
             try:
                 record = store.get(site)
                 users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
                 if record and users:
-                    out[site] = self.sweep(site, {"url": record["url"], "key": record["secrets"][users[0]]})
+                    out[site] = work(site, {"url": record["url"], "key": record["secrets"][users[0]]})
             finally:
                 store.release(site)            # a slow shop never holds the others
         with ThreadPoolExecutor(max_workers=6) as pool:
-            list(pool.map(one, store.sites()))
+            sites = store.sites()
+            random.shuffle(sites)              # where the time runs out, it is not always the same shops that wait
+            list(pool.map(one, sites))
         return out
+
+    # ── 1.6.0: the medicines that stand in for one another ────────────────────
+
+    def _pages(self, shop, doctype, fields, filters) -> list:
+        """Every record, a page at a time in the order of their names."""
+        out, last = [], None
+        while last is None or len(last) == MATCH_PAGE:
+            after = [["name", ">", last[-1]["name"]]] if last else []
+            last = self._list(shop, doctype, fields, [*filters, *after], order_by="name asc", limit=MATCH_PAGE, timeout=MATCH_READ)
+            out += last
+        return out
+
+    def match(self, shop: dict) -> int:
+        """The shop's *Item Alternative* rows, brought in step with its medicines' facts (``substitutes.plan``): the app's own
+        rows alone are made and deleted. *Allow Alternative Item* is ticked on an item before its first row: the record asks
+        for it. Nothing is kept between two passes, so what one did not finish, or a shop refused, the next tries again."""
+        p, started, done = self.p, self.clock(), 0
+        shop = {**shop, "url": keepopen.Site(str(shop["url"]))}
+        try:
+            fields = [*substitutes.fields(p), "is_stock_item", "is_sales_item", "disabled", "has_variants", "allow_alternative_item"]
+            items = self._pages(shop, "Item", fields, [[f"{p}_{substitutes.FACTS[0]}", "is", "set"]])
+            here = {r["name"] for r in items}
+            items += [r for r in self._many(shop, "Item", fields, "variant_of", sorted(r["name"] for r in items if r.get("has_variants")))
+                      if r["name"] not in here]
+            # a template can hold a fact its variant's own row leaves out
+            here = {r["name"] for r in items}
+            items += self._many(shop, "Item", fields, "name", sorted({r["variant_of"] for r in items if r.get("variant_of")} - here))
+            mark = f"{p}_{substitutes.MATCHED}"
+            rows = self._pages(shop, "Item Alternative", ["name", "item_code", "alternative_item_code", mark], [] if items else [[mark, "=", 1]])
+            tick, make, drop = substitutes.plan(items, rows, p)
+            refused: set = set()
+
+            def do(job):
+                kind, what = job
+                if self.clock() - started > MATCH_BY or (kind == "make" and refused & set(what)):
+                    return 0
+                try:
+                    if kind == "drop":
+                        self.api.delete(shop["url"], shop["key"], "Item Alternative", what)
+                    elif kind == "tick":
+                        self.api.update(shop["url"], shop["key"], "Item", what, {"allow_alternative_item": 1}, timeout=MATCH_READ)
+                    else:
+                        self.api.insert(shop["url"], shop["key"], "Item Alternative", {
+                            "item_code": what[0], "alternative_item_code": what[1], "two_way": 1,
+                            "custom_match_factor": substitutes.CLOSEST, mark: 1}, timeout=MATCH_READ)
+                    return 1
+                except (ShopUnreadable, Taken):          # one item's own fault holds up no other
+                    if kind == "tick":
+                        refused.add(what)
+                    return 0
+            with ThreadPoolExecutor(max_workers=MATCH_WRITERS) as pool:
+                for kind, some in (("drop", drop), ("tick", tick), ("make", make)):
+                    done += sum(pool.map(do, [(kind, x) for x in some]))
+            return done
+        except Exception as e:          # noqa: BLE001 — the next pass tries again
+            if getattr(e, "code", None) != 417:      # a site that has not updated the app has no such fields yet
+                print(json.dumps({"match": type(e).__name__}), file=sys.stderr, flush=True)
+            return done
+
+    def same(self, name: str, shop: dict, codes, today) -> tuple[dict, set, dict]:
+        """(``{item: what it must share with another to stand in for it}`` (``substitutes.keys``), each with its template's facts;
+        the items that a schedule of theirs keeps to the medicine prescribed; their names)."""
+        fields, rows = substitutes.fields(self.p), []
+        _settings, groups, schedules = self.basics(name, shop)
+        want = sorted(set(codes))
+        with ThreadPoolExecutor(max_workers=1) as pool:                 # beside the facts: a till is waiting
+            ruled = pool.submit(self.item_data, shop, want, False, today)
+            for _step in range(2):
+                rows += self._many(shop, "Item", fields, "name", want) if want else []
+                want = sorted({r["variant_of"] for r in rows if r.get("variant_of")} - {r["name"] for r in rows})
+            items, item_rows, _units = ruled.result()
+        rules = {r["name"]: rxrules.strictest(rxrules.schedules_for(r["name"], r.get("item_group") or "", items, item_rows, groups, schedules)) for r in rows}
+        return substitutes.keys(rows, self.p), {n for n, r in rules.items() if r and r["bars"]}, {r["name"]: rxrules._text(r.get("item_name")) or r["name"] for r in rows}
 
     def sweep(self, name: str, shop: dict) -> int:
         try:
@@ -787,7 +882,12 @@ class Service:
             rx_items = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "qty", "directions"],
                                   [["parent", "in", [r["name"] for r in pat["rx_headers"]]]],
                                   parent=self.dt("Prescription")) if pat["rx_headers"] else []
-            data = {"rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
+            # 1.6.0: only a site that has the tick has the facts, and only a medicine that is on none of them needs them
+            on_rx = {r["item_code"] for r in rx_items if r.get("item_code")}
+            other = {x["item"] for r, x in zip(rules, ctx["lines"]) if r and r["rx"] and x["qty"] > 0} - on_rx
+            knows = other and on_rx and any(s["knows"] for s in schedules.values())
+            same, barred, _names = self.same(name, shop, other | on_rx, today) if knows else ({}, set(), {})
+            data = {"same": same, "barred": barred, "rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
                     "pharmacist": pat["pharmacist"], "customer_fields": pat["customer_fields"],
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
                     "returned_from": returned_from, "sent": pat.get("sent") or [], "cancels": states["cancels"]}
@@ -939,15 +1039,14 @@ class Service:
     def list_due(self, shop, name) -> dict:
         rec, years, settings = self._erasure(shop, name)
         if not rec:
-            return rxrules.message("This erasure cannot be read. Reload the page.", "warning")
+            return rxrules.message(say("This erasure cannot be read. Reload the page."), "warning")
         if rec.get("status") == rxrules.ERASED:
-            return rxrules.message("This erasure is done. Make a new one for the patients due now.", "warning")
+            return rxrules.message(say("This erasure is done. Make a new one for the patients due now."), "warning")
         if any(r.get("outcome") for r in rec.get("patients") or []):   # its rows are the record of what was erased
-            return rxrules.message("This erasure has begun: press Erase these patients to finish it, or make a new one.",
+            return rxrules.message(say("This erasure has begun: press Erase these patients to finish it, or make a new one."),
                                    "warning")
         if not years:
-            return rxrules.message(f"Set Keep a patient's records for (years) in {self.dt('Settings')} first: the "
-                                   "longest period your pharmacy law sets.", "warning")
+            return rxrules.message(say("Set Keep a patient's records for (years) in Pharmacy counter settings first: the longest period your pharmacy law sets."), "warning")
         cut = rxrules.cut_off(rxrules.today_at(settings["hours"], self.now()), years)
         due, more = self.due_patients(shop, cut)
         rows = [{"customer": c, "last_record": d.isoformat(), "prescriptions": nrx, "dispensings": nd, "outcome": ""}
@@ -956,32 +1055,33 @@ class Service:
                         {"status": rxrules.LISTED if rows else rxrules.DRAFT, "keep_years": years,
                          "cut_off": cut.isoformat(), "patients": rows})
         if not rows and more:
-            return rxrules.message(f"None of the {CANDIDATES_MAX} oldest patients is due: each has a record dated on or "
-                                   f"after {cut.isoformat()}.", "info", refresh=True)
+            return rxrules.message(say("None of the {n} oldest patients is due: each has a record dated on or after {date}.",
+                                       n=CANDIDATES_MAX, date=cut.isoformat()), "info", refresh=True)
         if not rows:
-            return rxrules.message(f"No patient is due: everyone has a record dated on or after {cut.isoformat()}.",
+            return rxrules.message(say("No patient is due: everyone has a record dated on or after {date}.", date=cut.isoformat()),
                                    "info", refresh=True)
-        words = f"{len(rows)} patient{'s' if len(rows) != 1 else ''} with no record since {cut.isoformat()}, listed here. "
-        words += ("Erase them, then make a new erasure for the rest. " if more else "")
-        return rxrules.message(words + "Check the list, then press Erase these patients.", refresh=True)
+        text = say("1 patient with no record since {date}, listed here. " if len(rows) == 1 else
+                   "{n} patients with no record since {date}, listed here. ", n=len(rows), date=cut.isoformat())
+        text += say("Erase them, then make a new erasure for the rest. ") if more else ""
+        return rxrules.message(text + say("Check the list, then press Erase these patients."), refresh=True)
 
     def erase(self, shop, name, user, inputs, started) -> dict:
         rec, years_now, settings = self._erasure(shop, name)
         if not rec:
-            return rxrules.message("This erasure cannot be read. Reload the page.", "warning")
+            return rxrules.message(say("This erasure cannot be read. Reload the page."), "warning")
         if rec.get("status") != rxrules.LISTED:
-            return rxrules.message("List the patients due first." if rec.get("status") != rxrules.ERASED
-                                   else "This erasure is done.", "warning")
+            return rxrules.message(say("List the patients due first.") if rec.get("status") != rxrules.ERASED
+                                   else say("This erasure is done."), "warning")
         reference = rxrules.plain(inputs.get("reference") or "", 140)
         if not reference:
-            return rxrules.message("Type your destruction record (the minutes, the inspector present).", "warning")
+            return rxrules.message(say("Type your destruction record (the minutes, the inspector present)."), "warning")
         # the period now in force, never shorter than the one the list was made under
         years = max(rxrules.keep_years_of(rec), years_now)
         cut = rxrules.cut_off(rxrules.today_at(settings["hours"], self.now()), years)
         rows = [dict(r) for r in rec.get("patients") or []]
         todo = [r for r in rows if not r.get("outcome")]
         stopped = 0
-        with ThreadPoolExecutor(max_workers=DELETES) as pool:
+        with ThreadPoolExecutor(max_workers=DELETES, initializer=words.speak, initargs=(words.spoken(),)) as pool:
             jobs = [pool.submit(self._erase_one, shop, row, cut, started) for row in todo]
             for job in jobs:
                 try:
@@ -989,28 +1089,30 @@ class Service:
                         stopped = stopped or 1
                 except ShopUnreadable:
                     stopped = 2
-        done = sum(1 for r in todo if r.get("outcome") == rxrules.ERASED_ROW)
+        erased = words.every(rxrules.ERASED_ROW)            # an earlier press may have been in another language
+        done = sum(1 for r in todo if r.get("outcome") in erased)
         left = sum(1 for r in rows if not r.get("outcome"))
         values = {"patients": rows, "reference": reference, "erased_by": user,
                   "erased_at": datetime.datetime.fromtimestamp(self.now()).strftime("%Y-%m-%d %H:%M:%S"),
-                  "erased_count": sum(1 for r in rows if r.get("outcome") == rxrules.ERASED_ROW),
-                  "kept_count": sum(1 for r in rows if (r.get("outcome") or "").startswith("Kept"))}
+                  "erased_count": sum(1 for r in rows if r.get("outcome") in erased),
+                  "kept_count": sum(1 for r in rows if r.get("outcome") and r["outcome"] not in erased)}
         if not left:
             values["status"] = rxrules.ERASED
         try:
             self.api.update(shop["url"], shop["key"], self.dt("Erasure"), name, values, timeout=PRESS_READ)
         except ShopUnreadable:      # deletes made, the record not saved: the next press records them (each row re-read)
-            return rxrules.message(f"Erased {done} patient{'s' if done != 1 else ''}, but the erasure record could not be "
-                                   "saved: press Erase these patients again.", "warning", refresh=True)
-        words = f"Erased {done} patient{'s' if done != 1 else ''}."
+            return rxrules.message(say("Erased 1 patient, but the erasure record could not be saved: press Erase these patients again." if done == 1 else
+                                       "Erased {n} patients, but the erasure record could not be saved: press Erase these patients again.", n=done),
+                                   "warning", refresh=True)
+        text = say("Erased 1 patient." if done == 1 else "Erased {n} patients.", n=done)
         if values["kept_count"]:
-            words += f" {values['kept_count']} kept: each row says why."
+            text += " " + say("{n} kept: each row says why.", n=values["kept_count"])
         if stopped == 2:
-            return rxrules.message(words + f" iVendNext refused a read or a delete, so {left} wait: press Erase again.",
+            return rxrules.message(text + " " + say("iVendNext refused a read or a delete, so {n} wait: press Erase again.", n=left),
                                    "warning", refresh=True)
         if left:
-            return rxrules.message(words + f" {left} still to do: press Erase these patients again.", "info", refresh=True)
-        return rxrules.message(words + " This erasure is done. " + rxrules.COPIES_KEPT, refresh=True)
+            return rxrules.message(text + " " + say("{n} still to do: press Erase these patients again.", n=left), "info", refresh=True)
+        return rxrules.message(f"{text} {say('This erasure is done.')} {say(rxrules.COPIES_KEPT)}", refresh=True)
 
     def _erase_one(self, shop, row, cut, started):
         """One patient of an erasure: read again, keep (the reason on the row) or delete in order. ``None`` when the press
@@ -1028,17 +1130,16 @@ class Service:
                  for m in rxrules.MOVED]
         newest = rxrules.newest_of(*got.values()).get(c)
         if newest and newest >= cut:
-            row["outcome"] = rxrules.KEPT_NEWER.format(day=newest.isoformat() if newest != datetime.date.max
-                                                       else "with no date")
+            row["outcome"] = say(rxrules.KEPT_NEWER, day=newest.isoformat()) if newest != datetime.date.max else say(rxrules.KEPT_UNDATED)
             return row
         if any(rs for rs in moved):
-            row["outcome"] = rxrules.KEPT_MOVED
+            row["outcome"] = say(rxrules.KEPT_MOVED)
             return row
         for k, _col in self.KINDS:     # a dispensing names its prescription: dispensings, then prescriptions, then the patient
             for n in [r["name"] for r in got[k]]:
                 self.api.delete(shop["url"], shop["key"], self.dt(k), n)
         # an earlier press that stopped part-way already deleted some: keep the larger count, as listed
-        row.update({"outcome": rxrules.ERASED_ROW,
+        row.update({"outcome": say(rxrules.ERASED_ROW),
                     "prescriptions": max(row.get("prescriptions") or 0, len(got["Prescription"])),
                     "dispensings": max(row.get("dispensings") or 0, len(got["Dispensing"]))})
         return row
@@ -1055,12 +1156,13 @@ class Service:
         if testcall.is_test(headers):               # checked as a real call; nothing is done, only whether it could be
             return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
-            name, user, inputs = rxrules.press_context(json.loads(raw), self.dt("Erasure"))
+            body = json.loads(raw)
+            words.listen(body)
+            name, user, inputs = rxrules.press_context(body, self.dt("Erasure"))
         except ValueError as e:
             return 400, {"error": str(e)}
         if not shop:
-            return 200, rxrules.message("The app has not been given its user's key yet: press Connect again on its "
-                                        "installed version.", "warning")
+            return 200, rxrules.message(say("The app has not been given its user's key yet: press Connect again on its installed version."), "warning")
         try:
             if route_key == "list_due":
                 return 200, self.list_due(shop, name)
@@ -1068,7 +1170,7 @@ class Service:
         except (ShopUnreadable, ValueError) as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60] if isinstance(e, ShopUnreadable) else ""}),
                   file=sys.stderr, flush=True)
-            return 200, rxrules.message("iVendNext could not be read, so nothing was changed. Try again.", "warning")
+            return 200, rxrules.message(say("iVendNext could not be read, so nothing was changed. Try again."), "warning")
 
     # ── 0.2.5: the dose, at the scan ─────────────────────────────────────────
 
@@ -1091,6 +1193,7 @@ class Service:
             return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             body = json.loads(raw)
+            words.listen(body)
             ctx = rxrules.scan_context(body) if route_key == "dose" else rxrules.select_context(body)
         except ValueError as e:
             return 400, {"error": str(e)}
@@ -1102,7 +1205,7 @@ class Service:
             since = (rxrules.today_at(0, self.now()) - datetime.timedelta(days=rxrules.DOSE_DAYS)).isoformat()
             with ThreadPoolExecutor(max_workers=2) as pool:
                 ph = pool.submit(self._pharmacist_rows, shop, ctx["operator"])
-                rx = pool.submit(self._list, shop, self.dt("Prescription"), ["name", "date_written", "status", "prescriber"],
+                rx = pool.submit(self._list, shop, self.dt("Prescription"), ["name", "reference", "date_written", "status", "prescriber"],
                                  [["customer", "=", ctx["customer"]], ["status", "=", "Active"],
                                   ["date_written", ">=", since]])
                 pharmacist, heads = self._pharmacist(ph.result()), rx.result()
@@ -1110,11 +1213,22 @@ class Service:
                 return 200, {"verdict": "allow"}
             if not heads:
                 return 200, {"verdict": "allow"}
-            only = [["item_code", "=", ctx["item"]]] if route_key == "dose" else []     # the select: every medicine
+            # 1.6.0: where a schedule lets another maker's be sold, the scan reads every medicine of theirs: the newest prescription
+            # for this one or for one like it gives the dose, never an older one because it names this maker
+            wide = route_key == "doses" or any(x["substitute"] for x in self.basics(name, shop)[2].values())
+            only = [] if wide else [["item_code", "=", ctx["item"]]]
             rows = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "directions"],
                               [["parent", "in", [r["name"] for r in heads]], *only], parent=self.dt("Prescription"))
             if route_key == "doses":
                 return 200, rxrules.doses_answer(heads, rows)
+            others = {r["item_code"] for r in rows if r.get("item_code")} - {ctx["item"]}
+            if others:
+                same, barred, names = self.same(name, shop, others | {ctx["item"]}, rxrules.today_at(0, self.now()))
+                alike = {i for i in others if same.get(i) and same[i] == same.get(ctx["item"]) and not {i, ctx["item"]} & barred} | {ctx["item"]}
+                first = next((r["item_code"] for h in rxrules._newest_first(heads) for r in sorted(rows, key=lambda r: r["item_code"] != ctx["item"])
+                              if r["parent"] == h["name"] and r["item_code"] in alike), ctx["item"])
+                if first != ctx["item"]:
+                    return 200, rxrules.dose_answer(heads, rows, first, instead_of=names.get(first) or first)
             return 200, rxrules.dose_answer(heads, rows, ctx["item"])
         except ShopUnreadable as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60]}), file=sys.stderr, flush=True)
@@ -1137,6 +1251,7 @@ class Service:
             return testcall.answer(route_key, lambda: self.readable(name, shop, route_key), KeyRefused)
         try:
             body = json.loads(raw)
+            words.listen(body)
             ctx = rxrules.sale_context(body) if point == "check" else rxrules.desk_context(body, self.prefix)
             if point == "check":        # nothing is filled on a return, so it is never answered there
                 ctx["fillable"] = path in FILLS and ctx["stage"] == "sale"
@@ -1214,8 +1329,9 @@ def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[i
 
 
 def scheduled(svc: Service, name: str, seconds: float = SWEEP_EVERY) -> dict:
-    """0.1.6: the schedule's one pass (app.json ``"schedule": {"sweep": …}``): every shop's open reservations swept."""
-    return svc.sweep_all(seconds)
+    """The schedule's passes (app.json ``"schedule"``): every shop's open reservations swept (0.1.6), or its medicines
+    matched (1.6.0)."""
+    return svc.match_all(seconds) if name == "match" else svc.sweep_all(seconds)
 
 
 # As a function on CitiXsys hosting (app.json "runs": "function"; guide chapter 1a): settings from the environment.
@@ -1223,13 +1339,17 @@ lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle, sched
 
 
 def _sweeping(svc: Service) -> None:
-    """0.1.6: on a server of your own the schedule is this loop, each minute."""
+    """On a server of your own the schedule is this loop: the sweep each minute, the match on every fifteenth."""
+    n = 0
     while True:
         time.sleep(SWEEP_EVERY)
         try:
             svc.sweep_all(SWEEP_EVERY)
+            if n % (MATCH_EVERY // SWEEP_EVERY) == 0:
+                svc.match_all()
         except Exception as e:      # noqa: BLE001 — the next minute tries again
             print(json.dumps({"sweep": type(e).__name__}), file=sys.stderr, flush=True)
+        n += 1
 
 
 def env_file(path: str) -> dict:

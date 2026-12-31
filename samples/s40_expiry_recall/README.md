@@ -63,6 +63,16 @@ ivn try
 
 ## Versions
 
+### 1.4.0
+
+With manifest 0.5.0.
+
+- **The app speaks Arabic.** Its records, help texts, buttons and two printed sheets carry Arabic in the manifest (`translations`), and the service answers each check and button in the language Desk sends with the call (`lang`). A language with no words reads English, as before.
+- What the app writes for people to read (*What the app did* on a lot, a worklist's *When* and *Lot's price*, the ERP connector's check fields) is in the language of whoever pressed. A status, a depth and an action are stored as before and shown in the reader's language. The notice about a recall due tomorrow stays in English: a site takes no translated text in a notice.
+- The recall sheet is headed *Recall notice*, says *Blocked on* and *What the app did*, and both sheets print the app's own words where the site has another sense for one (*Recall*, *Received*, *Store*).
+- The sentences and their Arabic are in `words.py`. To add a language, add its map there and its entry in the manifest; `tests/test_words.py` fails while a sentence is missing.
+- No new right. Move the service first. In a copy, take `words.py` (new; name it in app.json's `package`), `recall.py`, `service/app.py`, `tests/`, and the manifest's `translations` and `print_formats`.
+
 ### 1.3.12
 
 - **Controlled stock no longer leaves quarantine with no visit on record when its class stands on its medicine or its group.** Where the regulator's visit is needed for *Items with a listed schedule*, the service read the item's own schedules alone (since 1.0.0). Pharmacy counter also takes a class from the item's template and from its item group, so a strength of a controlled medicine, one with a limit of its own included, was written off, moved out of quarantine or counted away with no visit asked for. Now a listed schedule counts wherever it stands: on the item, on its template, on its item group or on a group above (`schedules` and `listed_groups` in `service/app.py`, `witnessed` in `recall.py`).

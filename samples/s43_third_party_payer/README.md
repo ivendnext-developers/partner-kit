@@ -6,7 +6,7 @@ This app is a payer service for any third party that pays part of a sale, such a
 
 **Industries:** Optical, Pharmacy
 
-The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. A second data set, a company paying 70% of what its staff buy, up to a sum each month, loads with no code change.
+The first data set is one generic insurer, a sample and not a real insurer: a partner replaces it with each real payer's terms. Two more load with no code change: a company paying 70% of what its staff buy, up to a sum each month, and a drug maker's patient program, one pack free after every two.
 
 **When to use it:** a third party pays part of a sale, the retailer claims it afterwards, and the customer pays only their share at the till.
 
@@ -20,9 +20,10 @@ ivn new acme_payer --from s43
 
 What a partner usually changes:
 
-- the payers, plans and formularies: the data set files in `datasets/` (`generic_insurer.json`, `corporate_account.json`); `python3 samples/s43_third_party_payer/dataset.py records datasets/generic_insurer.json` lists the records a set makes;
+- the payers, plans and formularies: the data set files in `datasets/` (`generic_insurer.json`, `corporate_account.json`, `patient_program.json`); `python3 samples/s43_third_party_payer/dataset.py records datasets/generic_insurer.json` lists the records a set makes;
 - how a sale is split: `copay.py`;
 - how claims are made, filed and matched: `claims.py` and `service/app.py`;
+- how one insurer is asked at the till: a service of your own, from `standin/insurer_service.py` ([Write your insurer's link](../../recipes/insurer_link.md));
 - the service's address: `allowed_urls` and the payer service's endpoint in `manifest.json` name the sample's test address; write your service's address there.
 
 More: the [recipe](../../recipes/third_party_payer.md).
@@ -74,6 +75,39 @@ Then tick **Enabled** and save. Only one payer service may answer a POS Profile.
 - Leave the integration user as the install made it: a sale that this user may not read is not counted.
 - If the retailer's companies keep different currencies, make one payer for each: an allowance is a sum in one currency.
 
+**A co-pay of its own for a product:** a plan has one *Co-pay %*. A formulary row, an item's or an item group's, may carry its own: 10% on local medicines and 40% on imported ones, for example. A row's 0 is *the plan's*, because iVendNext keeps an empty number as 0; tick **No co-pay** on a row the customer pays nothing for. An item's own row wins over its group's, with the plan's co-pay if it names none. A row for a group is for the items of that very group: a group above it does not match. A plan that covers every item may name a formulary too: its rows then say what is different.
+
+- When the covered lines of a sale have one co-pay, the split is what it always was. When they have more than one, each line keeps its own.
+- **The limit for a sale** is shared by the lines in proportion to what each costs, and each line's co-pay is taken of its part.
+- ***Maximum co-pay*** is for the whole sale. When it cuts the co-pay, each line's comes down in the same proportion.
+
+An example: a local medicine of 300.00 at 10%, an imported one of 200.00 at 40%, and a limit of 400.00 for a sale. The part inside the limit is 240.00 and 160.00, so the co-pay is 24.00 and 64.00. The payer pays 216.00 + 96.00 = 312.00, and the customer 188.00: the 88.00 and the 100.00 past the limit. With a *Maximum co-pay* of 66.00, the co-pay is 18.00 and 48.00; the payer pays 222.00 + 112.00 = 334.00 and the customer 166.00.
+
+**A patient program:** on a plan, *Units to buy* and *Units then free* say how many units are free each time the customer has bought so many, and *Most units per customer* and *In how many days* say how much the plan pays for one customer over time. The sponsor, such as a drug maker, is the *Payer*, and each patient a *Plan member*. A free unit has no co-pay: the payer pays all of it, inside the plan's limit for a sale and its monthly allowance. **Set *Co-pay %* to 100 when the patient pays for the packs they buy:** at 0, the payer is billed for those too. The service keeps no balance. At each press of **Payer** it counts the customer's own booked sales of the items on the sale, at all the retailer's stores, less what came back.
+
+- **What counts as bought:** units on this plan, and units on a sale that no payer paid part of. In the usual program the patient pays for the packs they buy (a *Co-pay %* of 100), and the till takes no payer that pays nothing, so those are ordinary sales. The cashier need not press **Payer** for them; when they do, the till says how many are left to buy. Units on another plan do not count, nor a line that cost nothing. An order placed at the till counts when it is delivered, once.
+- **From when:** the member's *Valid from*, or the day the member was enrolled when it is empty. After a renewal, the first of the customer's members on the plan says when.
+- **Each item is counted by itself,** in its stock unit: three strips of ten are 30.
+- **Which units were free** is read back from the answer that the till kept with the sale (its `code`), so terms you change today never change what was given before.
+- **A return** gives back what it used, in whole units: a free pack that comes back is owed again, and a bought one is to buy again. When a part of a line comes back, the money goes back in proportion, and the free units are taken as the nearest whole number. Tick *Returned whole or not at all* to rule that out.
+- ***Most units on a sale***, on a formulary row, counts the packs the patient pays for too: set it to at least the units to buy and the units then free together, or no pack of one large sale is free.
+- ***Most units per customer*** counts the units the plan paid for. When the patient pays for what they buy, those are the free ones.
+- Two sales open at once for one customer can both be given the same free unit, as with the allowance.
+- A sale the payer pays whole is one payment. If the till says *Split. Add at least two parts*, add cash, leave it at 0, and press **Complete**: the till leaves it out (a card at 0 it asks to charge).
+
+**Ask the insurer at the till:** a plan that names an **Insurer link** in *Ask the insurer through* asks the insurer at each press of **Payer**. What the insurer approves of each line is what it pays, in place of the plan's own rules, which only work out what is asked for. The cashier reads the insurer's reason for a medicine it does not pay, and for a refusal. When the insurer says nothing in time there is no cover, in the till's own words.
+
+- **A partner writes the link** for each insurer, on [one page](../../recipes/insurer_link.md). To try it with nobody, choose the *Kind* **Practice insurer**: a member number that ends in 00 is refused, 01 is approved in part, 02 takes 20 seconds, 03 does not answer, and any other is approved.
+- **One approval for one sale.** The till asks again when the basket changes, and at **Pay** after ten minutes. While the lines, the member and the prescription stay the same, the approval is used again; when they change, a new one replaces it. A sale taken up from hold, or sent to another till, keeps its approval too. If its lines change after the hold, it is a new question, and the first approval is canceled about an hour later.
+- **The insurer is told, with nobody pressing anything.** Every 15 minutes the service looks at the approvals. One whose sale was not finished within an hour of the last time the till asked is canceled, as is one whose sale was canceled; one that the insurer is still deciding has a day. Each return is told once. When the insurer does not answer, the service tells it again at the next run: of a cancel for a month, of a return for three days. *Approvals* in Desk shows each one: *Used* is a booked sale, *Closed* is one that the insurer knows is not used, *Moved* is one that a later row carries on, and *To close* is one that it has not answered about yet.
+- **The approval number** is kept with the sale (in the payer's answer on its Retail Payer Record), on its claim, and in the claims file where the payer's columns show it.
+- **What leaves the store** for a plan with a link: the member's number, card number and policy number, the prescription that the payer service's settings send, the plan, the store, the date, the sale's reference, the site's address, and the items, GTINs, quantities and amounts of the lines the plan covers. A plan with no link sends nothing to anybody.
+- A sale approved and then left on hold for more than an hour is asked about again when the cashier takes it up.
+
+**A payer's own columns in the claims file:** on the *Payer*, *Columns of the claims file* takes one row for each column, in the payer's order: what it *Shows*, the *Heading* the payer wants, and for *The same text on every row* the text (such as the number the payer knows you by). *Dates in the file* sets how a date is written. With no row, the file is the standard one, which has no approval number. A file still holds 300 claims at most; the answer says when more are ready.
+
+**The sponsor's report:** **Make a sponsor report** on a plan makes a *Sponsor report*: a row for each of the last twelve months with how many patients, units and free units and the payer's amount, less what came back, as a CSV. It counts the plan's claims, so press **Build claims** first; packs that the patient paid in full are on no claim and not in it, nor is a claim that the payer refused or that was billed to the customer. A sale canceled after its claim was made drops out once **Make the claims file** has been pressed. Units are in the item's stock unit; a claim made before 0.8.0 has none kept, and counts its quantity as sold (a box as 1). It names no patient. Tick *The sponsor may see who the patients are* on the plan, and a second file has a row for each patient, with the customer and the member number.
+
 On a plan *Returned whole or not at all*, a return that takes any line the plan paid part of takes every line it paid part of, each in full. A line the customer paid in full is not part of that, and comes back by itself (from POS build 2.1.0.749; before it, a return took back every line of the sale). Otherwise the off-list line follows the payer sale's rules: a plan that switches the store's promotions off switches them off for that line too, and the till refuses a tender with a payment discount on a payer sale.
 
 ## Run it
@@ -90,6 +124,32 @@ ivn try
 - Close the till day when you are done.
 
 ## Versions
+
+### 0.10.0
+
+- **The app speaks Arabic.** Its records, help texts and buttons carry Arabic in the manifest (`translations`). A Desk button answers in the language of whoever pressed it. The till's ask names no language (`payer/1`), so the cashier's sentences are in the site's own language, *Language* in System Settings, read once an hour. An insurer's own sentence stays in the insurer's language.
+- **One new right, so the update asks for consent:** *Read* on System Settings. The service asks for that record once an hour, keeps its *Language* and nothing else of it. Until a site takes the update, its till is answered in English, as before; a Desk button already answers in the reader's language.
+- What the app writes on a claim or a remittance line for people to read (why it is incomplete, *Result*, *rejected by the payer*) is in the language of whoever pressed.
+- The choices in *Status*, *Kind* and *Shows* are stored as before and shown in the reader's language. A payer's claims file is the same in every language.
+- The sentences and their Arabic are in `words.py`. To add a language, add its map there and its entry in the manifest; `tests/test_words.py` fails while a sentence is missing.
+- In a copy, take `words.py` (new; name it in app.json's `package`), `copay.py`, `claims.py`, `service/`, `tests/`, `Dockerfile`, and the manifest's `translations` and new right. Move the service first.
+
+### 0.9.0
+
+- **An insurer can be asked at the till** whether it approves the sale (*Ask the insurer at the till*, above). A plan that names no link works as before, and reads one field more.
+- **Each payer can have its own columns in its claims file,** with its own headings and dates (*A payer's own columns in the claims file*, above). A payer with none gets the same file as before.
+- The update adds three record types (*Insurer link*, *Approval*, *Claims file column*) and no right on a record of the store's own. The service now also runs by itself every 15 minutes: CitiXsys hosting does that; on your own server, run `python3 service/app.py --pass <your env file>` every 15 minutes if a plan asks its insurer.
+- A store on an earlier version of the manifest keeps its payer, its claims and its files.
+- In a copy, take `service/` (`insurers.py` is new), `copay.py`, `claims.py`, `standin/`, `tests/` and `Dockerfile` again, the manifest's new fields and record types, and `schedule` and `timeout` in `app.json`.
+
+### 0.8.0
+
+- **A co-pay by product.** A formulary row, an item's or a group's, may carry its own *Co-pay %*, or *No co-pay* (*A co-pay of its own for a product*, above). An existing plan splits as before, to the cent.
+- **Patient programs.** So many units free after so many bought, a most units for each customer in so many days, and a report for the sponsor by month (*A patient program*, above). Each claim line now keeps its *Units paid* and its *Free units*.
+- **What the service reads more:** on a plan with a program, the customer's sales of the items on the sale, with a payer or none: their numbers, dates, quantities and amounts, and the payer's answer kept with each. On any other plan it reads no sale that it did not read before.
+- **A plan that covers every item shows its *Formulary* box too.** The service always followed the rows of a formulary left there. ⚠ If you changed a plan from *Formulary items* to *Every item* and its formulary is still named, look at it: clear the box if the rows should not count.
+- A store on an earlier version of the manifest keeps its payer, its claims and its files. The update adds one Desk button and its service. On your own server, set `IVN_SECRET_REPORT` after the update; until then only that button is refused.
+- In a copy, take `service/`, `copay.py`, `claims.py`, `dataset.py` and `tests/` again, and the manifest's new fields, record type, service and button.
 
 ### 0.7.3
 

@@ -23,7 +23,8 @@ KINDS = ("Insurer", "Corporate account", "Optical plan", "Other")
 FORMATS = ("File",)                       # the standard version: claims as a file; each payer's link is a partner's
 NEEDS = ("member_number", "card_serial", "gtin", "prescription", "dose_frequency")
 PLAN_KEYS = {"title", "formulary", "covers", "price_list", "copay_percent", "invoice_upper_limit",
-             "max_patient_amount", "allowance", "discount_order", "copay_order", "no_partial_refund"}
+             "max_patient_amount", "allowance", "discount_order", "copay_order", "no_partial_refund", "buy_units", "free_units",
+             "patient_units", "patient_days", "name_patients"}
 
 
 def load(path: str) -> dict:
@@ -77,7 +78,8 @@ def records(ds: dict) -> list[dict]:
             **{f"needs_{k}": int((payer.get("claim_needs") or {}).get(k, 0)) for k in NEEDS}}]
     for f in ds.get("formularies") or []:
         out.append({"doctype": f"{PREFIX} Formulary", "title": f["title"], "payer": payer["code"],
-                    "rows": [{k: r[k] for k in ("item_code", "item_group", "covered", "extra_pay", "max_qty") if k in r}
+                    "rows": [{k: r[k] for k in ("item_code", "item_group", "covered", "copay_percent", "no_copay", "extra_pay",
+                                                          "max_qty") if k in r}
                              for r in f.get("rows") or []]})
     for p in ds["plans"]:
         rec = {"doctype": f"{PREFIX} Plan", "payer": payer["code"], "active": 1}

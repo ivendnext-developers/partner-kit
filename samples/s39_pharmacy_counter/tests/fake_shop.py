@@ -49,6 +49,8 @@ class FakeShop:
                 return False
             if op == "is" and bool(have) != (v == "set"):
                 return False
+            if op == ">" and not (have and str(have) > v):
+                return False
             if op == "<=" and not (have and str(have) <= v):
                 return False
             if op == "<" and not (have and str(have) < v):
@@ -95,6 +97,8 @@ class FakeShop:
             out = [{as_: r.get(col) for col, as_, _ in specs} for r in rows]
         if order_by == "seq desc":
             out.sort(key=lambda r: r.get("seq") or 0, reverse=True)
+        if order_by == "name asc":
+            out.sort(key=lambda r: r["name"])
         if order_by == "last asc":
             out.sort(key=lambda r: r.get("last") or "")
         return out[:limit] if limit else out
@@ -105,13 +109,17 @@ class FakeShop:
             raise app.ShopUnreadable("down")
         return next((dict(r) for r in self.rows(doctype) if r.get("name") == name), None)
 
-    def insert(self, url, key, doctype, doc):
+    def insert(self, url, key, doctype, doc, timeout=None):
         self.calls.append(("insert", doctype, doc.get("key")))
         if self.fail:
             raise app.ShopUnreadable("down")
         if self.before_insert:
             hook, self.before_insert = self.before_insert, None
             hook(doc)
+        if "key" not in doc:             # the shop's own record type, named by the shop
+            with self.lock:
+                self.rows(doctype).append(dict(doc, name=f"{len(self.calls):06d}-{doc['item_code']}-{doc['alternative_item_code']}"))
+            return doc
         with self.lock:
             if any(r.get("name") == doc["key"] for r in self.rows(doctype)):
                 raise app.Taken()

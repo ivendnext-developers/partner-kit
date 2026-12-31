@@ -7,7 +7,7 @@ FROM python:3.12-slim
 RUN useradd --system --create-home --uid 10001 app
 WORKDIR /app
 COPY tools/app_template/service/ /app/tools/app_template/service/
-COPY samples/s39_pharmacy_counter/rxrules.py /app/samples/s39_pharmacy_counter/rxrules.py
+COPY samples/s39_pharmacy_counter/rxrules.py samples/s39_pharmacy_counter/substitutes.py samples/s39_pharmacy_counter/words.py /app/samples/s39_pharmacy_counter/
 COPY samples/s39_pharmacy_counter/service/app.py /app/samples/s39_pharmacy_counter/service/app.py
 
 USER app

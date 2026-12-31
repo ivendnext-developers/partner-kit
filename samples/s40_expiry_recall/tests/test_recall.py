@@ -348,12 +348,13 @@ class Quarantine(unittest.TestCase):
     def test_q6c_the_answer_names_each_store_its_count_and_where_it_went_in_140_characters(self):
         """The walk (PH-AF2C A4): *Moved 29 to quarantine from 3 stores* named neither the stores nor where."""
         moved = [(f"Branch {i} - WP", "Quarantine - WP", 9 + i, "MAT-STE-00001") for i in range(8)]
-        words = recall.moved_words(moved)
+        words, counted = recall.moved_words(moved)
+        self.assertTrue(counted)
         self.assertLessEqual(len(words), 140)
         self.assertTrue(words.startswith("Moved 9 from Branch 0 - WP, 10 from Branch 1 - WP"), words)
         self.assertRegex(words, r" into Quarantine - WP, and \d more stores$")
-        two = recall.moved_words([("Nyali", "Quarantine - MB", 10, ""), ("Westlands", "Quarantine - WP", 9, "")])
-        self.assertEqual(two, "Moved 10 from Nyali into Quarantine - MB; 9 from Westlands into Quarantine - WP")
+        two, counted = recall.moved_words([("Nyali", "Quarantine - MB", 10, ""), ("Westlands", "Quarantine - WP", 9, "")])
+        self.assertEqual((two, counted), ("Moved 10 from Nyali into Quarantine - MB; 9 from Westlands into Quarantine - WP", False))
 
     def test_q7_the_moved_stock_can_then_be_disposed_of_from_quarantine(self):
         """The walk's next stop: the disposal entry found no stock of the lot in Quarantine."""
