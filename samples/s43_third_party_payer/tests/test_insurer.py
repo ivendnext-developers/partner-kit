@@ -10,9 +10,11 @@ import io
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from decimal import Decimal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,7 +98,7 @@ class AtTheTill(Linked):
         self.assertEqual(self.shares(out), [PLAN[0], 0])
         last = out["lines"][1]
         self.assertEqual((last["covered"], last["covered_qty"], last["message"]), (False, 0, "Generic Insurer did not approve it: it needs a letter from the doctor."))
-        self.assertEqual(self.held["said"], "L2: it needs a letter from the doctor")
+        self.assertEqual(self.held["said"], "PHD-PARA-500: it needs a letter from the doctor")
 
     def test_refused_says_why_and_the_next_press_asks_again(self):
         self.member("GEN-00")
@@ -203,14 +205,33 @@ class OverHttp(Linked):
         out = self.ask(sale_ref="TAKEN-UP")[1]
         self.assertEqual((out["code"], out["claim_ref"], self.shares(out), len(self.asked())), (first["code"], "GEN-INS-TAKEN-UP", self.shares(first), 1))
         self.assertEqual([(a["status"], a["asked_as"]) for a in self.shop.rows(A)], [("Moved", f"GEN-INS-{SALE}"), ("Approved", f"GEN-INS-{SALE}")])
-        out = self.ask(sale_ref="AGAIN", lines=[dict(LINES[0], qty=1, amount=120), LINES[1]])[1]        # held once more, and a pack taken off
-        self.assertEqual([(q["sale"], q["ask"], q["approval"]) for q in self.asked()][1:], [(f"GEN-INS-{SALE}", 2, "KM-000001")])
-        self.assertEqual(self.insurer.open(), {f"GEN-INS-{SALE}": "KM-000002"})
+        out = self.ask(sale_ref="AGAIN")[1]                 # and held once more
+        self.assertEqual((len(self.asked()), self.insurer.open()), (1, {f"GEN-INS-{SALE}": "KM-000001"}))
         self.book("AGAIN", out)
         self.give_back("RET-1", "L2", 2, "-36.80", sale="AGAIN")
         self.clock[0] += 2 * HOUR
         self.assertEqual(self.tell(), {"used": 1, "closed": 0, "returns": 1, "left": 0})        # neither of the moved ones is closed
         self.assertEqual((self.asked("cancel"), self.asked("return")[0]["sale"]), ([], f"GEN-INS-{SALE}"))
+
+    def test_another_basket_of_the_same_patient_never_touches_the_one_on_hold(self):
+        """The medicine waits for the insurer, on hold, and the patient buys the rest."""
+        self.member("GEN-02")
+        self.ask()
+        self.member("GEN-05")
+        self.shop.find(A, f"GEN-INS-{SALE}")["basis"] = "the held sale's own"
+        self.assertEqual(self.ask(sale_ref="REST", lines=[LINES[1]])[1]["code"], "approval:KM-000001")
+        self.assertEqual((self.held["status"], [q["sale"] for q in self.asked()]), ("Waiting", [f"GEN-INS-{SALE}", "GEN-INS-REST"]))
+
+    def test_two_drafts_in_desk_for_one_patient_keep_their_own_shares(self):
+        """A Desk draft keeps its reference. Two with the same lines: the second goes on with the first's approval, and the first, asked again,
+        has one of its own, by a name of its own."""
+        one, two = self.ask(sale_ref="INV-1")[1], self.ask(sale_ref="INV-2")[1]
+        self.assertEqual(one["code"], two["code"])
+        again = self.ask(sale_ref="INV-1")[1]
+        self.assertEqual((again["code"], self.shares(again)), ("approval:KM-000002", PLAN))
+        self.assertEqual(self.insurer.open(), {"GEN-INS-INV-1": "KM-000001", "GEN-INS-INV-1-2": "KM-000002"})
+        self.ask(sale_ref="INV-1", lines=[LINES[0]])        # and changes nothing of the second
+        self.assertEqual((self.insurer.open()["GEN-INS-INV-1"], self.ask(sale_ref="INV-2")[1]["code"]), ("KM-000001", "approval:KM-000001"))
 
     def test_an_insurer_still_deciding_goes_on_while_the_sale_is_on_hold(self):
         self.member("GEN-02")
@@ -383,6 +404,48 @@ class OverHttp(Linked):
             ("RET-3", "KM-000001", [{"line": "L2", "qty": 2.0, "back_minor": 3680}], 3680)])
         self.assertEqual((told[0]["left_minor"], told[-1]["left_minor"], self.held["told"]), (sum(PLAN) - 9600, 0, "RET-1\nRET-2\nRET-3"))
 
+    def test_a_sale_that_came_back_whole_leaves_nothing_though_the_total_was_rounded(self):
+        self.insurer.decide = lambda sale, b: {"state": "approved", "approval": "A1", "lines": [{"line": "L1", "share_minor": 24000}, {"line": "L2", "share_minor": 5000}]}
+        self.book(answer=self.ask(rounding_minor=-30)[1])
+        self.give_back("RET-1", "L1", 2, "-240.00")
+        self.give_back("RET-2", "L2", 2, "-49.70")
+        self.tell()
+        self.assertEqual([t["left_minor"] for t in self.asked("return")][-1], 0)
+
+    def test_a_return_an_insurer_did_not_hear_is_told_at_the_next_pass(self):
+        self.book()
+        self.give_back("RET-1", "L1", 1, "-96.00")
+        self.insurer.mode = "down"
+        self.assertEqual((self.tell()["left"], self.held["told"] if "told" in self.held else None), (1, None))
+        self.insurer.mode = "up"
+        self.assertEqual((self.tell()["returns"], self.held["told"]), (1, "RET-1"))
+
+    def test_a_sale_whose_days_closing_was_cancelled_is_closed(self):
+        self.book(payer_journal=None)
+        self.clock[0] += 2 * HOUR
+        self.assertEqual(self.tell()["closed"], 1)
+
+    def test_the_till_that_uses_an_approval_as_the_pass_runs_keeps_it(self):
+        self.ask()
+        self.clock[0] += 2 * HOUR
+        sales = self.svc.sales_of
+
+        def meanwhile(shop, refs):                          # the pass has read it; the cashier takes the sale up
+            self.svc.sales_of = sales
+            self.ask()
+            return sales(shop, refs)
+        self.svc.sales_of = meanwhile
+        self.assertEqual((self.tell()["closed"], self.asked("cancel"), self.held["status"]), (0, [], "Approved"))
+
+    def test_an_insurer_that_is_silent_never_holds_up_another(self):
+        self.shop.add("PP ICP Insurer Link", name="Other", title="Other", kind=I.PRACTICE)
+        for i in range(6):
+            for link in ("Kingsmead", "Other"):
+                self.shop.add(A, name=f"{link}-{i}", claim_ref=f"{link}-{i}", asked_as=f"{link}-{i}", status="Approved", link=link, ask=1, asked_at=int(T.NOW) - 2 * HOUR, basis="b", digits=2, answer="{}")
+        self.insurer.mode = "down"
+        self.assertEqual(self.tell(), {"used": 0, "closed": 6, "returns": 0, "left": 6})
+        self.assertEqual(len(self.asked("cancel")), app.SILENT_MOST)
+
     def test_a_return_of_a_sale_nobody_approved_tells_nobody(self):
         self.shop.find("PP ICP Plan", "Generic Silver")["link"] = None
         self.book()
@@ -464,6 +527,45 @@ class OverHttp(Linked):
         batch, = self.shop.rows("PP ICP Claim Batch")
         self.assertEqual(batch["csv"].splitlines()[:2], ["FACILITY,AUTH_NO,SERVICE DATE,Customer,GTIN,NET", "PH-0042,KM-000001,23/10/2026,C1,,192.00"])
         self.assertEqual(batch["held"], f"GEN-INS-{SALE}")
+
+
+class ManyStores(unittest.TestCase):
+    """The pass as CitiXsys hosting runs it: by its schedule, over every connected store, each with its own key and name."""
+
+    def test_each_store_is_told_for_by_its_own_key_and_one_that_fails_stops_no_other(self):
+        shops_, seen, told = {f"https://shop-{n}.ivendnext.com": T.FakeShop() for n in "abc"}, set(), []
+
+        class Api:
+            def __getattr__(self, name):
+                def call(url, key, *a, **kw):
+                    seen.add((url, key))
+                    return getattr(shops_[url], name)(url, key, *a, **kw)
+                return call
+
+        class Side:
+            def __init__(self, link, site, anywhere, now):
+                self.site, self.anywhere = site, anywhere
+
+            def cancel(self, **sent):
+                told.append((self.site, self.anywhere, sent["sale"]))
+                return True
+        store = app.shops.FileStore(os.path.join(tempfile.mkdtemp(), "shops.json"))
+        for url, shop in shops_.items():
+            n = url[13]
+            store.put(url[8:], {"site": url[8:], "url": url, "secrets": {"user:icp@x": f"key-{n}"}})
+            shop.add("PP ICP Insurer Link", name="K", kind=I.SERVICE)
+            shop.add(A, name=f"S-{n}", status="Approved", link="K", asked_as=f"S-{n}", ask=1, asked_at=int(T.NOW) - 2 * HOUR, digits=2, answer="{}")
+        shops_["https://shop-a.ivendnext.com"].fail = True
+        svc = app.Service({"IVN_LIBRARY_APP": "pp_icp", "ICP_PREFIX": "PP ICP"}, store=store, api=Api(), now=lambda: T.NOW, sides=Side)
+        with unittest.mock.patch.object(app, "Service", lambda conf: svc):
+            self.assertEqual(app.lambda_handler({"ivn_schedule": "pass"}), {"schedule": "pass", "shops": 3})
+        self.assertEqual(sorted(told), [("shop-b.ivendnext.com", False, "S-b"), ("shop-c.ivendnext.com", False, "S-c")])      # False: only an address on the internet
+        self.assertEqual(seen, {(f"https://shop-{n}.ivendnext.com", f"key-{n}") for n in "abc"})
+        self.assertEqual(sorted(app.function.Claimed(store, 60).sites()), sorted(u[8:] for u in shops_))        # every store is free for the next run
+
+    def test_the_hosting_runs_the_pass(self):
+        with open(os.path.join(os.path.dirname(HERE), "app.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["schedule"], {"pass": "rate(15 minutes)"})
 
 
 class Columns(T.Base):

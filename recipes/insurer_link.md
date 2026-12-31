@@ -27,12 +27,13 @@ No answer is never a guess: the insurer's share is booked only when it was appro
 - **How an approval is canceled, and by when.** And whether changed lines are a change to the approval or a cancel and a new one.
 - **Whether it wants to hear of a return,** or takes it from the claim.
 - **How long an approval stands.** The app cancels one whose sale is not finished an hour after the till last asked.
+- **Whether one patient can have two approvals at once.** A held sale whose lines change before it is paid is a new question, and its first approval is canceled about an hour later.
 - **Which numbers it must be unique by,** and how long they may be. `sale` and `ask` together name one question for good.
 - **Where the data may be kept.** Members and prescriptions are health data: run your service in the country the law names.
 
 ## The three calls
 
-The app sends each call as a POST of JSON to your https address: `⟨address⟩/ask`, `/cancel` and `/return`. Each is signed as every call of the kit's (`X-iVendNext-Timestamp`, `X-iVendNext-Signature`) with the key on the insurer link; the stand-in's `signed` checks it. Every call carries `v` (1), `call`, `insurer` (your code for it, when you serve several), `site` (the retailer's) and `sale`. Money is a whole number of the currency's smallest unit (`currency_exponent` digits).
+The app sends each call as a POST of JSON to your https address: `⟨address⟩/ask`, `/cancel` and `/return`. Each is signed as every call of the kit's (`X-iVendNext-Timestamp`, `X-iVendNext-Signature`) with the key on the insurer link; the stand-in's `signed` checks it. Every call carries `v` (1), `call`, `insurer` (the *Insurer code* on the link, when you serve several), `site` (the retailer's) and `sale`. Money is a whole number of the currency's smallest unit (`currency_exponent` digits).
 
 ### `ask`: does the insurer approve these lines?
 
@@ -57,7 +58,7 @@ The app sends each call as a POST of JSON to your https address: `⟨address⟩/
 | `amount_minor` | what the whole line costs, after discounts and with tax |
 | `payer_share_minor` | what the plan's own rules make the insurer's share: what you claim. A plan with no co-pay asks for all of it |
 
-Answer one of these. Anything else, a slow answer included, counts as no answer:
+Answer one of these, with HTTP status 200. Anything else, another status or a slow answer included, counts as no answer:
 
 ```json
 {"state": "approved", "approval": "A-55120", "lines": [
@@ -79,15 +80,15 @@ The sale was canceled, or never finished. It carries `ask` and `approval` (`null
 
 It carries `ask`, `approval`, `return` (the return's own number), `lines` (`line`, `qty` and `back_minor` of each), `back_minor` and `left_minor`, what is left of the insurer's share after every return so far. 0 means that all of it came back. Answer `{"state": "noted"}`.
 
-`cancel` and `return` come from a pass that runs every 15 minutes, so nobody waits for them and you have ten seconds. If you do not answer, the next pass sends them again.
+`cancel` and `return` come from a pass that runs every 15 minutes, so nobody waits for them and you have ten seconds. If you do not answer, the next pass sends them again: a cancel for a month, a return for three days.
 
 ## The four promises
 
 Your service keeps these, or an insurer ends up with two approvals for one sale:
 
 1. **The same `sale` and `ask` never make a second approval.** Write the question down before you ask the insurer, and answer it as you did the first time. One you answered *waiting* may be decided since. A sale is one site's own: note `site` with it.
-2. **A higher `ask` replaces the lower:** close the approval that you gave for it.
-3. **A `cancel` closes its `ask` and every lower one,** also one you never saw, and never a higher one. An `ask` it closed is never approved later.
+2. **A higher `ask` replaces the lower:** close the approval that you gave for it, or change that one if your insurer can. A changed approval may keep its number, and is then not closed.
+3. **A `cancel` closes its `ask` and every lower one,** also one you never saw, and never a higher one. Answer an `ask` that it closed, or an older one that comes late, with `refused`, not with an error. Close whatever you opened with the insurer for that sale: also a request it is still deciding, and one whose answer you never got.
 4. **A repeated `cancel` or `return` answers as the first did,** and counts once.
 
 Work on one sale at a time, so that two calls for it never cross.
@@ -98,9 +99,11 @@ Work on one sale at a time, so that two calls for it never cross.
 2. Check it: this runs the four promises against your service, on the insurer's test system.
 
    ```bash
-   INSURER_URL=https://your.server INSURER_KEY=… INSURER_MEMBER=… INSURER_CURRENCY=… \
+   INSURER_URL=https://your.server INSURER_KEY=… INSURER_MEMBER=… INSURER_GTIN=… INSURER_CURRENCY=… \
      python3 samples/s43_third_party_payer/tests/test_promises.py
    ```
+
+   It asks for 8.00 of one item of 10.00, so give it a member and a GTIN that your test system approves. Set `INSURER_CODE` when you serve several insurers. It gives each answer three seconds.
 
 3. In the store's Desk, an administrator adds an **Insurer link**: *Kind* Service, with your address and a key that you both keep. Then the plan names it in **Ask the insurer through**.
 4. If the insurer needs the prescription, the administrator adds it to the payer service's settings ([the recipe](third_party_payer.md), step 2) and gives consent again.
@@ -113,6 +116,5 @@ To try the store's side with no service at all, choose the *Kind* **Practice ins
 - **A diagnosis is not sent,** nor the patient's name or date of birth. If your insurer needs one, change `service/app.py` (`approve`) in a copy of the sample.
 - **One insurer for a plan.** Two insurers on one sale are not supported.
 - **A refusal can be asked again** with another press of **Payer**: it is a new question. A part approval is kept while the lines stay the same; to ask again, change a line.
-- **One customer at one till at a time.** What is asked for a customer takes the place of an approval of theirs that no sale has used.
 - **A sale on hold for more than an hour** loses its approval and is asked again when the cashier takes it up. One that is still *waiting* keeps its place for a day.
 - **Never offline,** as every payer sale is.

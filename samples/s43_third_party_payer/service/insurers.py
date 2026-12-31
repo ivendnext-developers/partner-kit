@@ -9,8 +9,9 @@ cover, and the timed pass tells again later. AN INSURER'S SERVICE KEEPS FOUR PRO
 
   1. The same ``sale`` with the same ``ask`` never makes a second approval: it is noted before the insurer is asked, and answered as the
      first time (one that was *waiting* may be decided since). A sale is one site's own: note ``site`` with it.
-  2. A higher ``ask`` for a sale replaces the lower: the approval given for that is closed.
-  3. A ``cancel`` closes its ``ask`` and every lower one, never a higher one; an ``ask`` it closed is never approved later.
+  2. A higher ``ask`` for a sale replaces the lower: the approval given for that is closed, or changed into the new one.
+  3. A ``cancel`` closes its ``ask`` and every lower one, never a higher one; an ``ask`` it closed, or an older one that comes late,
+     is answered *refused*, never approved.
   4. A repeated ``cancel`` or ``return`` answers as the first did, and counts once.
 
 ``Service._call`` and ``outside`` are S96's (``samples/s96_bill_payments/service/billers.py``), copied: a defect there is a defect here.

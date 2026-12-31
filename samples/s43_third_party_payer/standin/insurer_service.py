@@ -80,7 +80,8 @@ class Insurer:
             return {"state": "approved", "approval": f"KM-{self.seq:06d}", "lines": lines}
 
     def close(self, sale: dict) -> None:
-        """YOURS: tell the insurer that the approval ``sale["said"].get("approval")`` is not used, if there is one."""
+        """YOURS: close with the insurer whatever was opened for this sale: the approval ``sale["said"].get("approval")``, a request it is
+        still deciding, and one whose answer never came. Raise when the insurer does not answer: the app then sends the cancel again."""
         sale["said"] = {}
 
     def cancel(self, sale: dict, b: dict) -> dict:

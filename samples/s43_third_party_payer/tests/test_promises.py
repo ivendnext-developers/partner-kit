@@ -1,6 +1,6 @@
 """The four promises of an insurer's *Service* (``service/insurers.py``), checked over HTTP: on the kit's pretend insurer, or on your own
-with INSURER_URL, INSURER_KEY and INSURER_MEMBER (a member whose cover approves one item of 10.00), on a test system. INSURER_GTIN and
-INSURER_CURRENCY say which item and money it takes.
+with INSURER_URL, INSURER_KEY and INSURER_MEMBER (a member whose cover approves one item of 10.00, of which 8.00 is asked for), on a
+test system. INSURER_GTIN, INSURER_CURRENCY and INSURER_CODE say which item, money and insurer.
 
     INSURER_URL=https://… INSURER_KEY=… INSURER_MEMBER=… python3 samples/s43_third_party_payer/tests/test_promises.py
 """
@@ -17,7 +17,7 @@ sys.path[:0] = [os.path.join(SAMPLE, "service"), SAMPLE, os.path.join(SAMPLE, "s
 import insurer_service  # noqa: E402
 import insurers as I  # noqa: E402
 
-URL, WAIT = os.environ.get("INSURER_URL"), 10
+URL, WAIT = os.environ.get("INSURER_URL"), 3
 
 
 class PromisesTest(unittest.TestCase):
@@ -54,8 +54,8 @@ class PromisesTest(unittest.TestCase):
     def test_2_a_new_question_replaces_the_last(self):
         first = self.approved()
         second = self.approved(2, approval=first.approval)
-        self.assertNotEqual(second.approval, first.approval)
-        if self.insurer:
+        if self.insurer:                                    # an insurer that changes an approval may keep its number
+            self.assertNotEqual(second.approval, first.approval)
             self.assertEqual(self.insurer.open(), {self.sale: second.approval})
 
     def test_3_a_cancel_closes_its_question_and_never_a_later_one(self):
@@ -65,7 +65,7 @@ class PromisesTest(unittest.TestCase):
         self.assertEqual(self.approved(2), second)
         self.assertTrue(self.side.cancel(sale=self.sale, ask=2, approval=second.approval))
         self.assertIsInstance(self.side.ask(self.q(2), WAIT), I.Refused)
-        self.assertNotEqual(self.approved(3).approval, second.approval)
+        self.approved(3)
 
     def test_3_a_cancel_of_a_question_that_never_arrived_closes_what_the_sale_had(self):
         self.approved()
@@ -96,13 +96,20 @@ class PromisesTest(unittest.TestCase):
             self.assertFalse(self.side.cancel(sale=self.sale, ask=2, approval=None), mode)
         self.insurer.mode = "up"
         self.assertEqual(self.side.cancel(sale=self.sale, ask=3, approval=None), True)
-        self.side.key = "another"
-        self.assertIsNone(self.side.ask(self.q(4), WAIT))
 
-    @unittest.skipIf(URL, "the pretend insurer alone")
+    def test_a_call_signed_with_another_key_is_not_answered(self):
+        key, self.side.key = self.side.key, "another"
+        self.assertIsNone(self.side.ask(self.q(), WAIT))
+        self.side.key = key
+
     def test_two_retailers_with_one_sale_number_are_two_sales(self):
-        first, self.side.common["site"] = self.approved(), "other.example"
-        self.assertNotEqual(self.approved().approval, first.approval)
+        first = self.approved()
+        self.side.common["site"] = "other.example"
+        self.addCleanup(self.side.common.update, site="test.example")
+        self.approved()
+        self.assertTrue(self.side.cancel(sale=self.sale, ask=1, approval=None))         # the other retailer's own
+        self.side.common["site"] = "test.example"
+        self.assertEqual(self.approved(), first)
 
 
 if __name__ == "__main__":

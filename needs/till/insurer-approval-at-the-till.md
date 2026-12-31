@@ -19,7 +19,7 @@ A small web service for one insurer, copied from the pretend insurer of sample S
 ## Limits
 - **Each insurer's link is a partner's work,** with the insurer's own test system and sign-in. None comes with the app.
 - **Online only,** as every payer sale is.
-- The till waits five seconds. An insurer that takes longer reads *Waiting for ⟨insurer⟩ to decide*, and the cashier presses **Payer** again.
+- The till waits five seconds. For an insurer that takes longer, the partner's service answers that it is still deciding: the cashier reads *Waiting for ⟨insurer⟩ to decide*, and presses **Payer** again later.
 - One insurer for a plan, and one payer per sale.
 - A diagnosis, and the patient's name or date of birth, are not sent.
 

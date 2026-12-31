@@ -99,7 +99,8 @@ HOUR = 3600
 KEEP_S, WAIT_S = HOUR, 24 * HOUR        # an approval with no booked sale is closed so long after the till last asked; one still waiting, a day
 TOUCH_S = 600           # the till books on an answer up to ten minutes old, so an approval used again is noted as asked once it is older
 TELL_DAYS, TRY_DAYS = 3, 30     # how far back the pass looks for cancels and returns; how long it goes on trying to close one
-TELL_MOST = 500         # approvals looked at in one pass
+TELL_MOST = 500         # approvals of one insurer looked at in one pass
+SILENT_MOST = 3         # calls in a row that an insurer leaves unanswered before the pass leaves the rest of its own for the next
 #        route                   (secret key, point)
 ROUTES = {"/icp/payer": ("payer", "payer"),
           "/icp/press/claims": ("claims", "desk_action"),
@@ -546,7 +547,7 @@ class Service:
                         "payer_share_minor": asked[l["line_id"]]["payer_share_minor"]} for l in body["lines"] if l["line_id"] in asked]}
         basis = hashlib.sha256(json.dumps([link["name"], q], sort_keys=True, default=str).encode()).hexdigest()
         now, name = int(self.now()), self.dt("Approval")
-        who = {"claim_ref": answer["claim_ref"], "payer": answer["payer"], "plan": answer["plan"], "customer": body["customer"], "link": link["name"]}
+        who = {"claim_ref": answer["claim_ref"], "payer": answer["payer"], "plan": answer["plan"], "customer": body["customer"], "link": link["name"], "basis": basis}
         held = held or self.taken_over(shop, who)
         state, same = (held or {}).get("status"), (held or {}).get("basis") == basis
         if same and state == APPROVED:
@@ -556,15 +557,17 @@ class Service:
         again = same and state in (ASKING, WAITING)         # the same question: its first answer was lost, or it is still being decided
         ask = int((held or {}).get("ask") or 0) + (0 if again else 1)
         live = held if state in (ASKING, WAITING, APPROVED) else {}        # what the insurer may still hold of this sale
+        # one that another sale took over is asked about afresh, by a name of its own: the other goes on with the old one
+        known = f"{answer['claim_ref']}-{ask}"[:140] if state == MOVED else (held or {}).get("asked_as") or answer["claim_ref"]
         if ASK_BY - self._gone() < ASK_LEAST + 0.2:            # nothing is written for a question there is no time to ask
             raise ShopUnreadable("too slow")
-        first = {"status": ASKING, "ask": ask, "basis": basis, "asked_at": now, "digits": body["currency_exponent"], "request": "", "said": "",
+        first = {"status": ASKING, "asked_as": known, "ask": ask, "basis": basis, "asked_at": now, "digits": body["currency_exponent"], "request": "", "said": "",
                  "approval_number": live.get("approval_number") or ""}
         if held and not again:
             self._write(shop, held, **first)
-        elif not held and self.api.insert(shop["url"], shop["key"], name, first | who | {"asked_as": answer["claim_ref"]}).get("duplicate"):
+        elif not held and self.api.insert(shop["url"], shop["key"], name, first | who).get("duplicate"):
             raise ShopUnreadable("this sale is being asked about already")
-        said = self.side(shop, link).ask({"sale": (held or {}).get("asked_as") or answer["claim_ref"], "ask": ask, "date": body["date"], "store": body.get("store"),
+        said = self.side(shop, link).ask({"sale": known, "ask": ask, "date": body["date"], "store": body.get("store"),
                                           "approval": live.get("approval_number") or None, "request": live.get("request") or None if again else None, **q}, min(ASK_MOST, ASK_BY - self._gone()))
         if said is None:
             raise InsurerSilent("the insurer gave no clear answer")
@@ -577,17 +580,21 @@ class Service:
             out = {"answer": "no_cover", "code": "refused", "message": C.plain(C.WORDS["refused"].format(payer=title, sentence=said.sentence))}
         else:
             out = C.approved(answer, body, said.approval, said.lines, title)
-            new |= {"status": APPROVED if out["answer"] == "cover" else REFUSED, "approval_number": said.approval, "answer": json.dumps(said.lines),
-                    "said": "; ".join(f"{k}: {l.sentence}" for k, l in said.lines.items() if l.sentence)}
+            booked = {r["line_id"]: r["payer_share_minor"] for r in out.get("lines") or []}        # as the till books them: less its rounding
+            items = {l["line"]: l["item_code"] for l in q["lines"]}
+            new |= {"status": APPROVED if out["answer"] == "cover" else REFUSED, "approval_number": said.approval,
+                    "answer": json.dumps({k: l._replace(share=booked.get(k, l.share)) for k, l in said.lines.items()}),
+                    "said": "; ".join(f"{items[k]}: {l.sentence}" for k, l in said.lines.items() if l.sentence)}
         self.api.update(shop["url"], shop["key"], name, answer["claim_ref"], new, wait=max(SAID_BY - self._gone(), 0.4))
         return out
 
     def taken_over(self, shop, who) -> dict | None:
-        """The last question for this customer that no booked sale used, now this sale's own, or None. The till gives a sale a new
-        reference when it is taken up from hold, or sent to another till: without this, the insurer would be asked afresh, and have two
-        approvals for one patient. The insurer goes on knowing it by the reference it was first asked with (``asked_as``)."""
+        """This very question (the same customer, lines, member and prescription), asked before and used by no booked sale, now this
+        sale's own; or None. The till gives a sale a new reference when it is taken up from hold, or sent to another till: without
+        this, the insurer would be asked afresh, and have two approvals for it. Another basket of the same customer is another
+        question. The insurer goes on knowing this one by the reference it was first asked with (``asked_as``)."""
         kind = self.dt("Approval")
-        last = next(iter(self._list(shop, kind, APPROVAL_FIELDS, [["customer", "=", who["customer"]], ["link", "=", who["link"]]], 1, "creation desc")), None)
+        last = next(iter(self._list(shop, kind, APPROVAL_FIELDS, [["customer", "=", who["customer"]], ["link", "=", who["link"]], ["basis", "=", who["basis"]]], 1, "creation desc")), None)
         if not last or last["status"] not in (ASKING, WAITING, APPROVED, MOVED) or self.sales_of(shop, [last["name"]]):
             return None
         if last["status"] != MOVED:         # a moved one that is the last was cut off here: it is taken over again
@@ -615,8 +622,9 @@ class Service:
         if not links:
             return did
         now, kind = int(self.now()), self.dt("Approval")
-        rows = self._list(shop, kind, APPROVAL_FIELDS, [["status", "in", [ASKING, WAITING, APPROVED, TO_CLOSE]], ["asked_at", "<", now - KEEP_S],
-                                                      ["asked_at", ">=", now - TRY_DAYS * 24 * HOUR]], TELL_MOST, "asked_at asc")
+        rows = [a for link in links for a in self._list(shop, kind, APPROVAL_FIELDS, [
+            ["link", "=", link], ["status", "in", [ASKING, WAITING, APPROVED, TO_CLOSE]], ["asked_at", "<", now - KEEP_S],
+            ["asked_at", ">=", now - TRY_DAYS * 24 * HOUR]], TELL_MOST, "asked_at asc")]
         sales = self.sales_of(shop, [a["name"] for a in rows])
         since = (datetime.date.fromisoformat(self.today()) - datetime.timedelta(days=TELL_DAYS)).isoformat()
         events = []
@@ -627,37 +635,38 @@ class Service:
         named = [(recs[d[LINK]][DOOR["claim_ref"]], doctype, d) for doctype, d in events if (recs.get(d[LINK]) or {}).get("sale") == d["name"]]
         held = {a["name"]: a for a in self._among(shop, kind, APPROVAL_FIELDS, "name", {ref for ref, _, _ in named})}
 
-        def late():
-            return until is not None and time.monotonic() > until
+        silent = dict.fromkeys(links, 0)
 
-        def each(todo, count):
-            if late():
+        def each(a, todo, count):
+            if until is not None and time.monotonic() > until or count != "used" and silent.get(a["link"], 0) >= SILENT_MOST:
                 did["left"] += 1
                 return
             try:
                 did[count] += bool(todo())
+                silent[a["link"]] = 0 if count != "used" else silent.get(a["link"], 0)
             except (ShopUnreadable, KeyError, ValueError) as e:
+                silent[a["link"]] = silent.get(a["link"], 0) + isinstance(e, InsurerSilent)
                 did["left"] += 1
                 sys.stderr.write(json.dumps({"error": f"{type(e).__name__}: {e}"[:200]}) + "\n")
         for ref, doctype, d in named:
             a = held.get(ref)
             if a and int(d["docstatus"]) == 1 and a["status"] in (APPROVED, USED) and d["name"] not in (a.get("told") or "").split("\n"):
-                each(lambda a=a, doctype=doctype, d=d: self.tell_return(shop, links, a, doctype, d["name"]), "returns")
+                each(a, lambda a=a, doctype=doctype, d=d: self.tell_return(shop, links, a, doctype, d["name"]), "returns")
         gone = {ref: held[ref] for ref, _, d in named if ref in held and int(d["docstatus"]) == 2 and held[ref]["status"] in (APPROVED, USED)}
         for a in gone.values():
-            each(lambda a=a: self.close(shop, links, a), "closed")
+            each(a, lambda a=a: self.close(shop, links, a), "closed")
         for a in (held.get(a["name"], a) for a in rows if a["name"] not in gone):          # as its returns left it
             sale = sales.get(a["name"])
             if a["status"] != TO_CLOSE and sale:
-                each(lambda a=a, sale=sale: self._write(shop, a, status=USED, sale_doctype=sale[0], sale=sale[1]) or True, "used")
+                each(a, lambda a=a, sale=sale: self._write(shop, a, status=USED, sale_doctype=sale[0], sale=sale[1]) or True, "used")
             elif not (a["status"] == WAITING and now - int(a["asked_at"]) < WAIT_S):
-                each(lambda a=a: self.close(shop, links, a), "closed")
+                each(a, lambda a=a: self.close(shop, links, a), "closed")
         return did
 
     def sales_of(self, shop, refs) -> dict:
         """{claim reference: (record type, name)} of the sale booked on each, where it still stands with its payer journal."""
         out, recs = {}, self._among(shop, RECORD, ["sale_doctype", "sale", DOOR["claim_ref"], DOOR["journal"]], DOOR["claim_ref"], refs)
-        for doctype in sorted({r["sale_doctype"] for r in recs if r.get(DOOR["journal"])}):
+        for doctype in sorted({r["sale_doctype"] for r in recs if r.get("sale")}):
             mine = {r["sale"]: r for r in recs if r["sale_doctype"] == doctype and r.get(DOOR["journal"])}
             for d in self._among(shop, doctype, ["name", "docstatus", "is_return"], "name", mine):
                 if int(d.get("docstatus") or 0) == 1 and not int(d.get("is_return") or 0):
