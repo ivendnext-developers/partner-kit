@@ -18,8 +18,9 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+B = "test_substitutes."
 R, S, M, X, V, L = "test_rules.", "test_service.", "test_manifest.ManifestTest.", "test_changes.", "test_variants.Strengths.", "test_variants.Limits."
-RX, SV = "rxrules.py", "service/app.py"
+RX, SV, SU = "rxrules.py", "service/app.py", "substitutes.py"
 
 CANARIES = [
     # who may sell
@@ -65,7 +66,7 @@ CANARIES = [
     ("the paper reference is the customer's", RX, 'if r["reference"] == ref and r["customer"] == customer]', 'if r["reference"] == ref]',
      R + "Prescriptions.test_the_paper_reference_finds_the_customers_record"),
     ("a register item off the prescription goes in its own sale", RX,
-     'if r and r["own_sale"] and not any(it["item"] == lines[i]["item"] for x in found for it in x["items"]):', "if False:",
+     'if r and r["own_sale"] and prescribed(lines[i]["item"]) not in listed:', "if False:",
      R + "Prescriptions.test_a_register_item_not_on_the_prescription_goes_in_a_sale_of_its_own"),
     # the prescription's date on the sale (0.1.3, K1-d)
     ("the Desk is filled with the prescription's date", RX, '    if len(days) == 1 and on_desk and ctx.get("fillable"):', '    if False:',
@@ -74,7 +75,7 @@ CANARIES = [
      R + "RxDate.test_a_linked_desk_line_is_filled_too_and_the_field_takes_the_prefix"),
     ("the till refuses a date not the prescription's", RX, 'and typed != days[0] and (typed or needed):', 'and not typed and needed:',
      R + "RxDate.test_the_till_refuses_a_date_that_is_not_the_prescriptions"),
-    ("a schedule that books the date asks the till for it", RX, '"rx_date": any(r["rx_date"] for r in rules)}', '"rx_date": False}',
+    ("a schedule that books the date asks the till for it", RX, '"rx_date": any(r["rx_date"] for r in rules),', '"rx_date": False,',
      R + "RxDate.test_the_till_takes_the_right_date_and_an_empty_one_unless_the_schedule_books_it"),
     ("prescriptions of two days are refused", RX, '    if rx_lines and len(days) > 1 and (typed or needed):', '    if False:',
      R + "RxDate.test_prescriptions_of_two_days_are_refused_where_a_date_is_booked_or_typed"),
@@ -101,7 +102,7 @@ CANARIES = [
     # the prescriptions register (0.1.3, K1-c)
     ("the dispensing keeps the prescriber", SV, '"prescriber": record.get("prescriber") or "",', '',
      S + "Register.test_the_reserved_dispensing_keeps_the_prescriber_the_dose_and_the_pharmacists_name"),
-    ("the dose is the prescription's directions", RX, 'if it["item"] == ln["item"] and it["directions"]), "")', 'if False), "")',
+    ("the dose is the prescription's directions", RX, 'if it["item"] == (ln.get("for") or ln["item"]) and it["directions"]), "")', 'if False), "")',
      R + "RxDate.test_the_register_columns_the_dispensing_keeps"),
     ("the pharmacist's name is their record's", SV, '"full_name": rxrules._text(row.get("full_name"))', '"full_name": ""',
      S + "Register.test_the_reserved_dispensing_keeps_the_prescriber_the_dose_and_the_pharmacists_name"),
@@ -417,7 +418,7 @@ CANARIES = [
      S + "Dispensing.test_the_sweep_reads_a_booked_sale_dispensed_whoever_its_patient"),
     ("a sweep writes at most its cap", SV, "some = dict(list(changed.items())[:SWEEP_WRITES - written])", "some = dict(changed)",
      S + "Dispensing.test_a_check_never_sweeps_and_a_sweep_writes_at_most_its_cap"),
-    ("the schedule runs the sweep", SV, "    return svc.sweep_all(seconds)\n", "    return {}\n",
+    ("the schedule runs the sweep", SV, 'if name == "match" else svc.sweep_all(seconds)\n', 'if name == "match" else {}\n',
      "test_service.Function.test_the_schedule_sweeps_every_shop_it_claims"),
     # 0.1.4: the erasure (R-16), the Records Officer's act after the period
     ("only a patient with nothing since the cut-off is listed", SV, 'newest.get(c, datetime.date.max) < cut)',
@@ -633,6 +634,47 @@ CANARIES = [
      X + "ChangedOrder.test_the_sweep_shows_a_saved_change_on_the_register"),
     ("the lines coming back are checked before any decision", RX, "    if swap is not None and not (isinstance(swap, dict)", "    if False and not (isinstance(swap, dict)",
      X + "Shapes.test_a_bad_shape_is_refused_before_any_decision"),
+    # one medicine in place of another (1.6.0)
+    ("a number that may be thousands is not read", SU, "if not m or (m[2] and len(m[2]) == 3 and int(m[1])):", "if not m:",
+     B + "Facts.test_what_can_be_read_two_ways_is_never_a_match_by_guess"),
+    ("each ingredient keeps its own strength", SU, "tuple(sorted(zip(names, each)))", "(tuple(sorted(names)), tuple(sorted(each)))",
+     B + "Facts.test_two_ingredients_in_either_order_keep_their_own_strengths"),
+    ("a missing fact matches nothing", SU, "    if not names or not fold(strength) or not form:\n", "    if False:\n",
+     B + "Facts.test_each_fact_counts_and_a_missing_one_matches_nothing"),
+    ("the stock unit counts", SU, 'return said, form, uom or ""', 'return said, form, ""',
+     B + "Facts.test_each_fact_counts_and_a_missing_one_matches_nothing"),
+    ("a typed row is left alone", SU, 'ours = [r for r in rows if r.get(f"{p}_{MATCHED}")]', "ours = rows",
+     B + "Match.test_a_row_somebody_typed_is_never_touched_nor_doubled"),
+    ("a typed pair is not doubled", SU, " if frozenset(pair) not in typed}", "}",
+     B + "Match.test_a_row_somebody_typed_is_never_touched_nor_doubled"),
+    ("what is not sold is no alternative", SU, 'and r.get("is_stock_item") and r.get("is_sales_item") and not r.get("disabled") and not r.get("has_variants")', "",
+     B + "Match.test_what_the_till_does_not_sell_is_no_alternative"),
+    ("a variant takes its template's facts", SU, "return own if fold(own) else", "return own if True else",
+     B + "Match.test_a_variant_takes_the_facts_of_its_template"),
+    ("a refused item holds up no other", SV, 'except (ShopUnreadable, Taken):          # one', "except KeyRefused:          # one",
+     B + "Match.test_an_item_the_site_refuses_to_save_holds_up_no_other"),
+    ("every page is read", SV, "while last is None or len(last) == MATCH_PAGE:", "while last is None:",
+     B + "Match.test_a_long_list_is_read_whole"),
+    ("the last rows go too", SV, "[] if items else [[mark, \"=\", 1]])", "[]) if items else []",
+     B + "Match.test_the_last_facts_cleared_take_the_last_rows_away"),
+    ("off by default", SV, 'if r and r["substitute"] and x["qty"] > 0} - on_rx', 'if r and x["qty"] > 0} - on_rx',
+     B + "InPlaceOf.test_off_by_default_and_every_prescription_class_must_allow_it"),
+    ("every prescription class must allow it", RX, 'and all(r["substitute"] for r in rules if r["rx"])', 'and any(r["substitute"] for r in rules if r["rx"])',
+     B + "InPlaceOf.test_off_by_default_and_every_prescription_class_must_allow_it"),
+    ("another medicine is not sold in its place", RX, "if same.get(n) == same[x[\"item\"]]})", "if True})",
+     B + "InPlaceOf.test_another_medicine_is_never_sold_in_its_place"),
+    ("only a pharmacist sells it", RX, 'if line["item"] in instead and not licensed(shop["pharmacist"], today):', "if False:",
+     B + "InPlaceOf.test_only_a_pharmacist_even_where_any_cashier_may_fill_the_prescription"),
+    ("no more than the pharmacist sent", RX, 'sent["items"].get(line["item"], 0.0) + 1e-9 >= sum(', 'sent["items"].get(line["item"], 0.0) + 99 >= sum(',
+     B + "InPlaceOf.test_only_a_pharmacist_even_where_any_cashier_may_fill_the_prescription"),
+    ("it uses up the medicine prescribed", RX, 'and (x.get("for") or x.get("item")) == prescribed(line["item"]))', 'and x.get("item") == line["item"])',
+     B + "InPlaceOf.test_the_two_use_up_one_prescription"),
+    ("both in one sale count together", RX, 'if prescribed(lines[j]["item"]) == prescribed(line["item"]))', 'if lines[j]["item"] == line["item"])',
+     B + "InPlaceOf.test_both_in_one_sale_are_counted_together"),
+    ("its return gives the prescribed medicine back", RX, '**({"for": x["for"]} if x.get("for") else {})', "",
+     B + "InPlaceOf.test_its_return_gives_back_the_medicine_prescribed"),
+    ("the dose of the one prescribed", SV, 'if not rows and any(s["substitute"]', 'if False and any(s["substitute"]',
+     B + "InPlaceOf.test_the_scan_fills_its_dose_and_names_the_medicine_prescribed"),
 ]
 
 

@@ -14,11 +14,12 @@ The app checks these rules at **Pay** on the till, when a cashier confirms a ret
 
 In some pharmacies, the pharmacist rings up the prescription and a counter assistant takes the money at the dispensary's cash till. There, the pharmacist presses Checkout, and the check reserves the fill: the quantity of the prescription that this sale dispenses. The pharmacist then sends the sale to the cash till, a POS Terminal with *Has Cash Drawer* ticked (the pharmacist's terminal does not have it ticked). Whoever rings the sale up at the cash till pays it with one press. The app judges the sale on the pharmacist who sent it, for no more than they sent, and the dispensing record names both people. If the cashier voids a sent sale at the cash till after pressing Checkout, its fill comes back at once. If the cashier voids it before pressing Checkout, or from Held sales, the fill stays reserved until the pharmacist's POS day closes or the pharmacist in charge releases it.
 
-The app also does four things:
+The app also does five things:
 
 - The dispensary's till fills in the prescription's date at Pay.
 - A medicine scanned for a customer takes its dose from that customer's prescription.
 - A dispensing label prints from the sale's line.
+- Medicines with the same active ingredients, strength and dosage form become each other's alternatives, so the till offers the ones this store has in stock. Where the drug schedule allows it, a pharmacist may sell one in place of the medicine prescribed.
 - After the keeping period, the Records Officer lists the patients who are due and erases them on a *PP RXC Erasure*. The erasure record keeps who erased them, when, and under which period.
 
 **Industries:** Pharmacy
@@ -62,6 +63,8 @@ The dispensing label carries what Abu Dhabi, Dubai and Saudi Arabia ask for on a
 
 The dose service asks about every medicine with a *Strength* when someone scans or picks it. After the install, in iVendNext Desk, open the Retail Extension Subscription *Dose from the prescription*. List the dispensary's POS Profiles under *Only for these POS Profiles*, so that the tills at the front of the store never ask it. It answers only a pharmacist on the app's Pharmacist list (active); a scan by anyone else gets no answer.
 
+For alternatives, fill *Active ingredients*, *Strength* and *Dosage form* on each medicine, by hand or with Desk's *Data Import*. On the drug schedules where the law lets a pharmacist change the brand, tick *Substitution allowed*. More: [The same medicine from another maker](#the-same-medicine-from-another-maker).
+
 For the erasure, set *Keep a patient's records for (years)* in *PP RXC Settings* to the longest period that the pharmacy law sets for a prescription or a register. Also set who gets **PP RXC Records Officer**. After an erasure, a System Manager deletes the copies that Desk keeps in *Deleted Documents*.
 
 ## Run it
@@ -79,6 +82,18 @@ ivn try
 - As the pharmacist, press Checkout and send the sale to the cash till; sign in there as a cashier who is not a pharmacist, ring it up from Held sales and pay it.
 - Close the till day when you are done.
 
+## The same medicine from another maker
+
+Every 15 minutes the service compares the medicines' own facts (`substitutes.py`) and keeps the site's *Item Alternative* records in step, one two-way record for each pair, marked *Matched by Pharmacy counter*.
+
+- **What must be the same:** the active ingredients, the strength, the dosage form and the stock unit. A medicine with one of the three facts left blank matches nothing: that is also how you keep one out.
+- **How the facts are read:** capitals, spaces, Arabic letter forms and digits do not matter. *1 g* is *1000 mg*. Two ingredients may stand in either order, each with its own strength: *Amoxicillin + Clavulanic acid*, *875 mg + 125 mg*. A figure that can be read two ways, such as *1,000 mg*, is compared as it is typed. *Tablet* and *Tablets* are two forms: use the same words each time. A variant takes from its template each fact it does not have.
+- **What the till shows:** the alternatives in stock in this store, each with its price and, on a till that opens the list from a line (**↔ Alternatives** under *Last item*), its first expiry, the cheapest first. An earlier till opens the list when an item is out of stock. Expired and recalled lots are no stock.
+- **On a prescription:** where every schedule of the medicine that needs a prescription ticks *Substitution allowed*, a pharmacist may sell it in place of the one prescribed. It uses up that line of the prescription, the *Dispensing* and the *Prescriptions register* name both, and its scan brings the dose of the one prescribed. Anyone else is refused, unless a pharmacist rang the sale and sent it to their till.
+- **One pack stands for one pack.** The app does not know how many tablets a pack holds: where the packs differ, the pharmacist sets the quantity. Stock such medicines by the tablet, and the prescription's quantity counts tablets.
+- **Records you make yourself** are never changed. A pair with one of yours, either way round, is left to it.
+- **What the app writes:** its own *Item Alternative* records, and *Allow Alternative Item* on those items, without which iVendNext refuses the record. It has no list of ingredients and gives no medical advice.
+
 ## A store's walk-in customer
 
 The till rings a sale with no customer on it on the *Cash Customer* of the store's Warehouse. A POS Profile may name a customer too, often the same one, and often another at a new store. Both stand for nobody, and so does each name in *Walk-in customers, one per line* in the app's settings. The service asks for the customer alone in both lists and keeps them for two and a half minutes. Its sweep reads them each minute, ahead of the sales, so a check mostly finds them read already. A check reads them itself, both at once, when the copy of the service that answers it has none that recent.
@@ -86,6 +101,15 @@ The till rings a sale with no customer on it on the *Cash Customer* of the store
 When iVendNext cannot give the stores' list, the check still says what it knows: a walk-in customer a POS Profile names is refused, a line over its cap is refused, prescription medicine at the front still goes to the dispensary, and a sale that needs no name goes on. A line that needs a named customer is not judged (503), so the service's own down answer applies: the dispensary's and Desk's checks refuse it, the front's lets it through with a flag. HTTP 403 is one of these cases: the app's role has no right on Warehouse, or the site has not updated the app since manifest 0.4.0 gave it.
 
 ## Versions
+
+### 1.6.0
+
+With manifest 0.6.0.
+
+- **The same medicine from another maker:** *Active ingredients* and *Dosage form* on the item, the matching, and *Substitution allowed* on the drug schedule: [how it works](#the-same-medicine-from-another-maker). Until someone fills the facts nothing changes, and until someone ticks the box a prescription is filled with the medicine it names, as before.
+- **New rights, so the update asks for consent:** *Write* on Item, for one tick, and *Read*, *Write*, *Create* and *Delete* on Item Alternative.
+- **A second schedule,** `match`, every 15 minutes, beside the sweep (app.json), and a longer `timeout` for it. On a server of your own nothing changes: the service runs both.
+- In a copy, take `service/`, `rxrules.py`, `substitutes.py` (new; name it in app.json's `package`) and `tests/` again, and the new fields and rights of `manifest.json`. Move the service first: it answers a site that has not updated as before.
 
 ### 1.5.1
 

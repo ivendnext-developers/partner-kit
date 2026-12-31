@@ -20,7 +20,10 @@ document checks (three), standard library only.
 On CitiXsys hosting it runs as a FUNCTION, paid per call (app.json ``"runs": "function"``): it only answers presses, and
 it keeps nothing between them but a short copy of the shop's settings, schedules, item groups and its stores' walk-in
 customers. Every prescription, pharmacist, patient field and dispensing is a record in the shop, read with the
-app's integration key; the one record the service writes is its own ``<prefix> Dispensing``.
+app's integration key. A till's or the Desk's check writes one record, its own ``<prefix> Dispensing``.
+
+Every 15 minutes (1.6.0) a pass keeps the shop's *Item Alternative* rows in step with its medicines' facts (``Service.match``,
+``substitutes.py``): the till offers the medicines with the same active ingredients, strength and dosage form.
 
 Each route is checked with ITS OWN secret, the one the install made for that subscription (``<app>:sub:<key>``).
 
@@ -61,6 +64,7 @@ import copy
 import datetime
 import json
 import os
+import random
 import signal
 import sys
 import threading
@@ -80,6 +84,7 @@ import keepopen  # noqa: E402
 import rxrules  # noqa: E402
 import oneshop  # noqa: E402
 import shops  # noqa: E402
+import substitutes  # noqa: E402
 import testcall  # noqa: E402
 
 KEPT_TTL = 60          # the shop's settings, schedules and item groups, kept a minute per shop
@@ -97,6 +102,11 @@ SWEEP_EVERY = 60       # 0.1.6: seconds between two sweeps of each shop's open r
 SWEEP_DAYS = 3         # the reservations of these last days are swept; an older one waits for its patient's next check
 SWEEP_MAX = 50         # reservations read per shop and sweep, the newest first
 SWEEP_WRITES = 25      # statuses written per shop and sweep; the next sweep writes the rest
+MATCH_EVERY = 900      # 1.6.0: seconds between two passes that match medicines (app.json "schedule")
+MATCH_BY = 40.0        # seconds one shop's pass works; the next goes on where it stopped
+MATCH_READ = 15.0      # each read or write in it waits at most this
+MATCH_PAGE = 2000      # records read at once
+MATCH_WRITERS = 5
 #        route                   (secret key, point)
 ROUTES = {"/rxc/dispensary/fills-address": ("dispensary", "check"),   # 0.2.4's: and the prescriber's address
           "/rxc/dispensary/fills": ("dispensary", "check"),    # 0.1.6's: the date, the prescriber and the licence
@@ -193,8 +203,8 @@ class ShopApi:
         out = self._call(url, key, "GET", "/api/resource/" + _q(doctype) + "/" + _q(name), missing=True)
         return None if out is None else self._data(out, dict)
 
-    def insert(self, url, key, doctype, doc: dict) -> dict:
-        return self._data(self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc), dict)
+    def insert(self, url, key, doctype, doc: dict, timeout=READ_TIMEOUT) -> dict:
+        return self._data(self._call(url, key, "POST", "/api/resource/" + _q(doctype), body=doc, timeout=timeout), dict)
 
     def update(self, url, key, doctype, name, values: dict, timeout=READ_TIMEOUT) -> dict:
         return self._data(self._call(url, key, "PUT", "/api/resource/" + _q(doctype) + "/" + _q(name), body=values,
@@ -651,23 +661,100 @@ class Service:
         Released) without waiting for its patient's next visit. Run each minute by the schedule (app.json), or by the
         one-shop server's own loop; never by a till's check, whose 5 s are the decision's alone. Many shops: each shop
         claimed (``function.Claimed``), so two copies never sweep one shop at once. {shop: statuses written}."""
+        return self.each_shop("sweep", seconds, self.sweep)
+
+    def match_all(self, seconds: float = MATCH_EVERY) -> dict:
+        """1.6.0: every shop's medicines matched (``match``), while this call has the time. {shop: records written}."""
+        until = self.clock() + seconds - MATCH_BY - 5
+        return self.each_shop("match", seconds, lambda _name, shop: self.match(shop) if self.clock() < until else 0)
+
+    def each_shop(self, kind: str, seconds: float, work) -> dict:
         out = {}
         if not self.app:
-            out["-"] = self.sweep("-", self.shop)
+            out["-"] = work("-", self.shop)
             return out
-        store = function.Claimed(self.store, seconds, kind="sweep")
+        store = function.Claimed(self.store, seconds, kind=kind)
 
         def one(site):
             try:
                 record = store.get(site)
                 users = sorted(k for k in (record or {}).get("secrets") or {} if k.startswith("user:"))
                 if record and users:
-                    out[site] = self.sweep(site, {"url": record["url"], "key": record["secrets"][users[0]]})
+                    out[site] = work(site, {"url": record["url"], "key": record["secrets"][users[0]]})
             finally:
                 store.release(site)            # a slow shop never holds the others
         with ThreadPoolExecutor(max_workers=6) as pool:
-            list(pool.map(one, store.sites()))
+            sites = store.sites()
+            random.shuffle(sites)              # where the time runs out, it is not always the same shops that wait
+            list(pool.map(one, sites))
         return out
+
+    # ── 1.6.0: the medicines that stand in for one another ────────────────────
+
+    def _pages(self, shop, doctype, fields, filters) -> list:
+        """Every record, a page at a time in the order of their names."""
+        out, last = [], None
+        while last is None or len(last) == MATCH_PAGE:
+            after = [["name", ">", last[-1]["name"]]] if last else []
+            last = self._list(shop, doctype, fields, [*filters, *after], order_by="name asc", limit=MATCH_PAGE, timeout=MATCH_READ)
+            out += last
+        return out
+
+    def match(self, shop: dict) -> int:
+        """The shop's *Item Alternative* rows, brought in step with its medicines' facts (``substitutes.plan``): the app's own
+        rows alone are made and deleted. *Allow Alternative Item* is ticked on an item before its first row: the record asks
+        for it. Nothing is kept between two passes, so what one did not finish, or a shop refused, the next tries again."""
+        p, started, done = self.p, self.clock(), 0
+        shop = {**shop, "url": keepopen.Site(str(shop["url"]))}
+        try:
+            fields = [*substitutes.fields(p), "is_stock_item", "is_sales_item", "disabled", "has_variants", "allow_alternative_item"]
+            items = self._pages(shop, "Item", fields, [[f"{p}_{substitutes.FACTS[0]}", "is", "set"]])
+            here = {r["name"] for r in items}
+            items += [r for r in self._many(shop, "Item", fields, "variant_of", sorted(r["name"] for r in items if r.get("has_variants")))
+                      if r["name"] not in here]
+            # a template can hold a fact its variant's own row leaves out
+            here = {r["name"] for r in items}
+            items += self._many(shop, "Item", fields, "name", sorted({r["variant_of"] for r in items if r.get("variant_of")} - here))
+            mark = f"{p}_{substitutes.MATCHED}"
+            rows = self._pages(shop, "Item Alternative", ["name", "item_code", "alternative_item_code", mark], [] if items else [[mark, "=", 1]])
+            tick, make, drop = substitutes.plan(items, rows, p)
+            refused: set = set()
+
+            def do(job):
+                kind, what = job
+                if self.clock() - started > MATCH_BY or (kind == "make" and refused & set(what)):
+                    return 0
+                try:
+                    if kind == "drop":
+                        self.api.delete(shop["url"], shop["key"], "Item Alternative", what)
+                    elif kind == "tick":
+                        self.api.update(shop["url"], shop["key"], "Item", what, {"allow_alternative_item": 1}, timeout=MATCH_READ)
+                    else:
+                        self.api.insert(shop["url"], shop["key"], "Item Alternative", {
+                            "item_code": what[0], "alternative_item_code": what[1], "two_way": 1,
+                            "custom_match_factor": substitutes.CLOSEST, mark: 1}, timeout=MATCH_READ)
+                    return 1
+                except (ShopUnreadable, Taken):          # one item's own fault holds up no other
+                    if kind == "tick":
+                        refused.add(what)
+                    return 0
+            with ThreadPoolExecutor(max_workers=MATCH_WRITERS) as pool:
+                for kind, some in (("drop", drop), ("tick", tick), ("make", make)):
+                    done += sum(pool.map(do, [(kind, x) for x in some]))
+            return done
+        except Exception as e:          # noqa: BLE001 — the next pass tries again
+            if getattr(e, "code", None) != 417:      # a site that has not updated the app has no such fields yet
+                print(json.dumps({"match": type(e).__name__}), file=sys.stderr, flush=True)
+            return done
+
+    def same(self, shop: dict, codes) -> dict:
+        """``{item: what it must share with another to stand in for it}`` (``substitutes.keys``), each with its template's facts."""
+        fields, rows = substitutes.fields(self.p), []
+        want = sorted(set(codes))
+        for _step in range(2):
+            rows += self._many(shop, "Item", fields, "name", want) if want else []
+            want = sorted({r["variant_of"] for r in rows if r.get("variant_of")} - {r["name"] for r in rows})
+        return substitutes.keys(rows, self.p)
 
     def sweep(self, name: str, shop: dict) -> int:
         try:
@@ -787,7 +874,11 @@ class Service:
             rx_items = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "qty", "directions"],
                                   [["parent", "in", [r["name"] for r in pat["rx_headers"]]]],
                                   parent=self.dt("Prescription")) if pat["rx_headers"] else []
-            data = {"rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
+            # 1.6.0: only a site that has the tick has the facts, and only a medicine that is on none of them needs them
+            on_rx = {r["item_code"] for r in rx_items if r.get("item_code")}
+            other = {x["item"] for r, x in zip(rules, ctx["lines"]) if r and r["substitute"] and x["qty"] > 0} - on_rx
+            same = self.same(shop, other | on_rx) if other and on_rx else {}
+            data = {"same": same, "rules": rules, "qty": qty, "items": items, "group_directions": directions, "walk_in": walk,
                     "pharmacist": pat["pharmacist"], "customer_fields": pat["customer_fields"],
                     "rxs": rxrules.prescriptions_of(pat["rx_headers"], rx_items), "dispensings": dispensings,
                     "returned_from": returned_from, "sent": pat.get("sent") or [], "cancels": states["cancels"]}
@@ -1115,6 +1206,15 @@ class Service:
                               [["parent", "in", [r["name"] for r in heads]], *only], parent=self.dt("Prescription"))
             if route_key == "doses":
                 return 200, rxrules.doses_answer(heads, rows)
+            if not rows and any(s["substitute"] for s in self.basics(name, shop)[2].values()):    # 1.6.0: sold in place of one that is
+                rows = self._list(shop, self.dt("Prescription Item"), ["parent", "item_code", "directions"],
+                                  [["parent", "in", [r["name"] for r in heads]]], parent=self.dt("Prescription"))
+                same = self.same(shop, {ctx["item"]} | {r["item_code"] for r in rows if r.get("item_code")})
+                rx_of = {h["name"]: i for i, h in enumerate(rxrules._newest_first(heads))}
+                alike = [r["item_code"] for r in sorted(rows, key=lambda r: rx_of.get(r["parent"], len(rx_of)))
+                         if same.get(ctx["item"]) and same.get(r.get("item_code")) == same[ctx["item"]]]
+                if alike:
+                    return 200, rxrules.dose_answer(heads, rows, alike[0], scanned=ctx["item"])
             return 200, rxrules.dose_answer(heads, rows, ctx["item"])
         except ShopUnreadable as e:
             print(json.dumps({"error": type(e).__name__, "why": str(e)[:60]}), file=sys.stderr, flush=True)
@@ -1214,8 +1314,9 @@ def handle(svc: Service, method: str, path: str, headers, raw: bytes) -> tuple[i
 
 
 def scheduled(svc: Service, name: str, seconds: float = SWEEP_EVERY) -> dict:
-    """0.1.6: the schedule's one pass (app.json ``"schedule": {"sweep": …}``): every shop's open reservations swept."""
-    return svc.sweep_all(seconds)
+    """The schedule's passes (app.json ``"schedule"``): every shop's open reservations swept (0.1.6), or its medicines
+    matched (1.6.0)."""
+    return svc.match_all(seconds) if name == "match" else svc.sweep_all(seconds)
 
 
 # As a function on CitiXsys hosting (app.json "runs": "function"; guide chapter 1a): settings from the environment.
@@ -1223,13 +1324,17 @@ lambda_handler = function.entry(lambda: Service(dict(os.environ)), handle, sched
 
 
 def _sweeping(svc: Service) -> None:
-    """0.1.6: on a server of your own the schedule is this loop, each minute."""
+    """On a server of your own the schedule is this loop: the sweep each minute, the match on every fifteenth."""
+    n = 0
     while True:
         time.sleep(SWEEP_EVERY)
         try:
             svc.sweep_all(SWEEP_EVERY)
+            if n % (MATCH_EVERY // SWEEP_EVERY) == 0:
+                svc.match_all()
         except Exception as e:      # noqa: BLE001 — the next minute tries again
             print(json.dumps({"sweep": type(e).__name__}), file=sys.stderr, flush=True)
+        n += 1
 
 
 def env_file(path: str) -> dict:

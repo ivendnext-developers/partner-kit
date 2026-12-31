@@ -3,9 +3,9 @@
  "app": "pp_rxc",
  "prefix": "PP RXC",
  "title": "Pharmacy counter",
- "version": "0.5.1",
+ "version": "0.6.0",
  "publisher": "Partner Programme sample",
- "description": "A pharmacy counter's rules, checked at Pay on the till and when a sales order, delivery or sales invoice is submitted on the Desk. A line whose drug schedule needs a prescription is paid only against a prescription the pharmacist entered on the Desk, for this customer, in date for its class, with quantity and a fill left; the fill is reserved when the check answers, so two tills cannot both take the last one, and it comes back if the sale is never booked and its POS day closes, its sale or document is cancelled, or the sale was sent to a till and voided there after Pay. A pharmacist-only line is paid only by a user on the app's Pharmacist list whose licence is in date, or at the till a pharmacist sent the sale to, by whoever rings it up there (for no more than the pharmacist sent; the dispensing keeps both names); a schedule can need the customer's ID, date of birth or authority to possess, a doctor's name and directions, a quantity cap per sale and per patient over days. A line that needs a prescription, an identity or a cap per patient is sold to a named customer only, never to a store's walk-in customer. Dispensed medicine of a non-returnable schedule is refused at a till return and on a Desk return. The prescription's date goes on the sale for a register that books it: filled from the prescription at the till's Pay by the dispensary's service, with the prescriber, the prescriber's licence (for an insurer's claim) and the prescriber's address (for a register book that lists it), and at Submit on the Desk. Each dispensing keeps the prescriber, the directions and the pharmacist's name, listed day by day in the report Prescriptions register; a sale booked since reads Dispensed there within a minute (the service sweeps each minute). A dispensing label prints from the till's basket line in the line's unit: the item, its strength, route and storage, the lot, its expiry and the line's dose (the line detail Dose, which the install makes when the site has none). When a pharmacist on the app's Pharmacist list scans or picks a medicine with a Strength on a sale that already has its customer, a third till service fills that line's Dose from the directions of the customer's newest active prescription that lists the medicine; the pharmacist sees it before the line goes on, and a dose typed later is never replaced. From POS build 2.1.0.749 a fourth, on customer select, fills the doses of the medicines already rung when a pharmacist puts the customer on the sale after them (shown first; a typed dose is never replaced); it holds Pay until it answers, so limit it to the dispensary's tills, and switch it off on a till older than 749. After the keeping period set in Pharmacy counter settings, the Records Officer lists the patients due on a Patient erasure and erases them there: their prescriptions, dispensings and patient record are deleted, and the record keeps who did it, when and under which period. Two till checks: the dispensary's refuses the sale when the service is down; the front's lets it through, flagged, and refuses medicine that must be sold at the dispensary. The dose's service, when down, lets the item on with no dose, flagged. Prescriptions, pharmacists, schedules, patients (their identity and consent, on a record only the pharmacist roles read) and dispensings are records on your site; the service reads them with the app's integration user, writes only its dispensing and erasure records, and deletes a patient's records only when the Records Officer presses Erase. The install makes a role for the app's own user and the roles Pharmacist, Pharmacist in charge and Pharmacy records officer (nobody holds the last: you give it for destroying records whose keeping period has ended); every service is on from the install. allowed_urls is the programme bench's address; a partner writes its own. The install gives the app's own user read on Item, Item Group, Customer, POS Profile, Warehouse (one field: each store's walk-in customer, its Cash Customer), POS Invoice, POS Opening Entry, Sales Order, Delivery Note and Sales Invoice, and the two pharmacist roles print on Retail Label Layout, for the dispensing label.",
+ "description": "A pharmacy counter's rules, checked at Pay on the till and when a sales order, delivery or sales invoice is submitted on the Desk. A line whose drug schedule needs a prescription is paid only against a prescription the pharmacist entered on the Desk, for this customer, in date for its class, with quantity and a fill left; the fill is reserved when the check answers, so two tills cannot both take the last one, and it comes back if the sale is never booked and its POS day closes, its sale or document is cancelled, or the sale was sent to a till and voided there after Pay. A pharmacist-only line is paid only by a user on the app's Pharmacist list whose licence is in date, or at the till a pharmacist sent the sale to, by whoever rings it up there (for no more than the pharmacist sent; the dispensing keeps both names); a schedule can need the customer's ID, date of birth or authority to possess, a doctor's name and directions, a quantity cap per sale and per patient over days. A line that needs a prescription, an identity or a cap per patient is sold to a named customer only, never to a store's walk-in customer. Dispensed medicine of a non-returnable schedule is refused at a till return and on a Desk return. The prescription's date goes on the sale for a register that books it: filled from the prescription at the till's Pay by the dispensary's service, with the prescriber, the prescriber's licence (for an insurer's claim) and the prescriber's address (for a register book that lists it), and at Submit on the Desk. Each dispensing keeps the prescriber, the directions and the pharmacist's name, listed day by day in the report Prescriptions register; a sale booked since reads Dispensed there within a minute (the service sweeps each minute). A dispensing label prints from the till's basket line in the line's unit: the item, its strength, route and storage, the lot, its expiry and the line's dose (the line detail Dose, which the install makes when the site has none). When a pharmacist on the app's Pharmacist list scans or picks a medicine with a Strength on a sale that already has its customer, a third till service fills that line's Dose from the directions of the customer's newest active prescription that lists the medicine; the pharmacist sees it before the line goes on, and a dose typed later is never replaced. From POS build 2.1.0.749 a fourth, on customer select, fills the doses of the medicines already rung when a pharmacist puts the customer on the sale after them (shown first; a typed dose is never replaced); it holds Pay until it answers, so limit it to the dispensary's tills, and switch it off on a till older than 749. After the keeping period set in Pharmacy counter settings, the Records Officer lists the patients due on a Patient erasure and erases them there: their prescriptions, dispensings and patient record are deleted, and the record keeps who did it, when and under which period. Two till checks: the dispensary's refuses the sale when the service is down; the front's lets it through, flagged, and refuses medicine that must be sold at the dispensary. The dose's service, when down, lets the item on with no dose, flagged. Prescriptions, pharmacists, schedules, patients (their identity and consent, on a record only the pharmacist roles read) and dispensings are records on your site; the service reads them with the app's integration user, writes only its dispensing and erasure records, its own Item Alternative rows and the tick Allow Alternative Item on an item, and deletes a patient's records only when the Records Officer presses Erase. The install makes a role for the app's own user and the roles Pharmacist, Pharmacist in charge and Pharmacy records officer (nobody holds the last: you give it for destroying records whose keeping period has ended); every service is on from the install. Medicines with the same active ingredients, strength, dosage form and stock unit become each other's alternatives: every 15 minutes the service makes and deletes the Item Alternative rows for them, marked as its own, and ticks Allow Alternative Item on those items; the till lists the ones this store has in stock, and a row you make yourself is never changed. Where a drug schedule ticks Substitution allowed, a pharmacist may sell such a medicine in place of the one prescribed, and the dispensing keeps both names. The app holds no list of ingredients and gives no medical advice. allowed_urls is the programme bench's address; a partner writes its own. The install gives the app's own user read and write on Item (it writes that one tick), read, write, create and delete on Item Alternative, read on Item Group, Customer, POS Profile, Warehouse (one field: each store's walk-in customer, its Cash Customer), POS Invoice, POS Opening Entry, Sales Order, Delivery Note and Sales Invoice, and the two pharmacist roles print on Retail Label Layout, for the dispensing label.",
  "allowed_urls": [
   "https://host.docker.internal:8125/rxc/dispensary/fills-address",
   "https://host.docker.internal:8125/rxc/front",
@@ -141,6 +141,13 @@
      "fieldname": "needs_directions",
      "fieldtype": "Check",
      "label": "Needs a doctor's name and directions for use"
+    },
+    {
+     "fieldname": "substitution_allowed",
+     "fieldtype": "Check",
+     "label": "Substitution allowed",
+     "description": "A pharmacist may sell another medicine with the same active ingredients, strength and dosage form in place of the one prescribed; the dispensing keeps both names. Tick it only where the law allows it. A medicine with several schedules that need a prescription needs it on each.",
+     "depends_on": "needs_prescription"
     },
     {
      "fieldname": "limits_section",
@@ -1223,14 +1230,14 @@
    "fieldtype": "Data",
    "label": "Strength",
    "insert_after": "pp_rxc_directions",
-   "description": "Printed on the dispensing label, e.g. 500 mg."
+   "description": "Printed on the dispensing label, such as 500 mg. For several active ingredients, in their order: 875 mg + 125 mg."
   },
   {
    "dt": "Item",
    "fieldname": "pp_rxc_route",
    "fieldtype": "Data",
    "label": "Route",
-   "insert_after": "pp_rxc_strength",
+   "insert_after": "pp_rxc_form",
    "description": "Printed on the dispensing label, e.g. Oral."
   },
   {
@@ -1240,6 +1247,32 @@
    "label": "Storage",
    "insert_after": "pp_rxc_route",
    "description": "Printed on the dispensing label, e.g. Store below 25 \u00b0C, away from light."
+  },
+  {
+   "dt": "Item",
+   "fieldname": "pp_rxc_ingredients",
+   "fieldtype": "Data",
+   "label": "Active ingredients",
+   "insert_after": "pp_rxc_strength",
+   "description": "One, or several with a + between them: Amoxicillin + Clavulanic acid. The till offers the medicines whose active ingredients, strength, dosage form and stock unit are the same. With one left blank, a medicine is never offered in place of another."
+  },
+  {
+   "dt": "Item",
+   "fieldname": "pp_rxc_form",
+   "fieldtype": "Data",
+   "label": "Dosage form",
+   "insert_after": "pp_rxc_ingredients",
+   "description": "Such as Capsule, Film-coated tablet or Oral suspension, always in the same words."
+  },
+  {
+   "dt": "Item Alternative",
+   "fieldname": "pp_rxc_matched",
+   "fieldtype": "Check",
+   "label": "Matched by Pharmacy counter",
+   "insert_after": "two_way",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "description": "Made from the two medicines' active ingredients, strength and dosage form. Change one of these on the item, and this row goes within 15 minutes. The rows you make yourself are never changed."
   },
   {
    "dt": "Item Group",
@@ -1787,7 +1820,8 @@
   }
  ],
  "role_rights": [
-  {"doctype": "Item", "role": "PP RXC Integration", "rights": ["read"]},
+  {"doctype": "Item", "role": "PP RXC Integration", "rights": ["read", "write"]},
+  {"doctype": "Item Alternative", "role": "PP RXC Integration", "rights": ["read", "write", "create", "delete"]},
   {"doctype": "Item Group", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "Customer", "role": "PP RXC Integration", "rights": ["read"]},
   {"doctype": "POS Profile", "role": "PP RXC Integration", "rights": ["read"]},

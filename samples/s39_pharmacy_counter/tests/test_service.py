@@ -1348,4 +1348,5 @@ class Function(unittest.TestCase):
         self.assertEqual(app.scheduled(svc, "sweep", 60), {"a.example.com": 1})
         self.assertEqual(shop.dispensings()[0]["status"], "Dispensed")
         self.assertIsNone((store._read().get("sweep|a.example.com")))          # its claim freed when its shop ended
-        self.assertEqual(json.load(open(os.path.join(HERE.parent, "app.json")))["schedule"], {"sweep": "rate(1 minute)"})
+        self.assertEqual(json.load(open(os.path.join(HERE.parent, "app.json")))["schedule"],
+                         {"sweep": "rate(1 minute)", "match": "rate(15 minutes)"})

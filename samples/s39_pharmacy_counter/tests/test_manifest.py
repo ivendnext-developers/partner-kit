@@ -166,13 +166,24 @@ class ManifestTest(unittest.TestCase):
     def test_the_form_says_that_a_schedule_is_added_exactly_when_the_service_adds_it(self):      # 0.5.0
         import rxrules
         fields = {f["fieldname"]: f for f in DT[f"{P} Drug Schedule"]["fields"]}
-        ticks = {n for n, f in fields.items() if f["fieldtype"] == "Check"} - {"returnable", "return_gives_back"}
+        self.assertEqual(fields["substitution_allowed"]["depends_on"], "needs_prescription")     # 1.6.0: it is shown on a class alone
+        ticks = {n for n, f in fields.items() if f["fieldtype"] == "Check"} - {"returnable", "return_gives_back", "substitution_allowed"}
         self.assertEqual(ticks, set(rxrules.CLASS_TICKS) | set(rxrules.ADDED_TICKS), "a new tick is a class's or an addition's")
         self.assertEqual({n for n, f in fields.items() if f["fieldtype"] in ("Int", "Float")}, set(rxrules.ADDED_LIMITS))
         self.assertEqual(fields["added_section"]["depends_on"],
                          "eval:" + " || ".join(f"doc.{k}" for k in ("any_cashier", *rxrules.ADDED_TICKS, *rxrules.ADDED_LIMITS)))
         self.assertEqual(fields["any_cashier"]["depends_on"],
                          "eval:" + " && ".join(f"doc.{k} != 1" for k in rxrules.CLASS_TICKS if k != "any_cashier"))
+
+    def test_the_facts_and_the_apps_own_alternatives(self):      # 0.6.0
+        import substitutes
+        item = {f["fieldname"] for f in MANIFEST["custom_fields"] if f["dt"] == "Item"}
+        self.assertTrue({f"{PF}_{f}" for f in substitutes.FACTS} <= item)
+        mark, = [f for f in MANIFEST["custom_fields"] if f["dt"] == "Item Alternative"]
+        self.assertEqual((mark["fieldname"], mark["read_only"]), (f"{PF}_{substitutes.MATCHED}", 1))
+        rights = {r["doctype"]: r["rights"] for r in MANIFEST["role_rights"] if r["role"] == f"{P} Integration"}
+        self.assertEqual({d: r for d, r in rights.items() if r != ["read"]},
+                         {"Item": ["read", "write"], "Item Alternative": ["read", "write", "create", "delete"]})
 
     def test_who_writes_what(self):
         self.assertEqual(perm(f"{P} Pharmacist", "System Manager") & {"write", "create", "delete"}, set())
