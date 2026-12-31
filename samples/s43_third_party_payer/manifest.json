@@ -648,7 +648,7 @@
      "label": "Status",
      "options": "Asking\nWaiting\nApproved\nRefused\nUsed\nTo close\nClosed\nMoved",
      "in_list_view": 1,
-     "description": "Used: its sale is booked. To close: the sale was cancelled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows. Moved: the sale was taken up from hold, and a later approval carries it.",
+     "description": "Used: its sale is booked. To close: the sale was canceled or never finished, and the insurer has not answered that yet; it is told again every 15 minutes. Closed: the insurer knows. Moved: the sale was taken up from hold, and a later approval carries it.",
      "read_only": 1
     },
     {

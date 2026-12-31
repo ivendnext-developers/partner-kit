@@ -565,6 +565,7 @@ CANARIES = [
     ("a moved one is not closed", SV, "            self._write(shop, last, status=MOVED)", "            pass", IH + "test_a_sale_taken_up_from_hold_has_a_new_reference_and_keeps_its_approval"),
     ("a taking over cut off goes on", SV, "(ASKING, WAITING, APPROVED, MOVED) or", "(ASKING, WAITING, APPROVED) or", IH + "test_a_taking_over_cut_off_half_way_goes_on_at_the_next_press"),
     ("another basket is another question", SV, ', ["basis", "=", who["basis"]]]', "]", IH + "test_another_basket_of_the_same_patient_never_touches_the_one_on_hold"),
+    ("a customer corrected on the sale", SV, ', **{k: v for k, v in who.items() if k not in ("claim_ref", "basis")})', ")", IH + "test_a_customer_corrected_on_the_sale_is_the_approvals_own"),
     ("a moved one has a name of its own", SV, 'if state == MOVED else', 'if False else', IH + "test_two_drafts_in_desk_for_one_patient_keep_their_own_shares"),
     ("the shares are kept as booked", SV, "l._replace(share=booked.get(k, l.share))", "l", IH + "test_a_sale_that_came_back_whole_leaves_nothing_though_the_total_was_rounded"),
     ("a return is noted once the insurer has heard it", SV, '            raise InsurerSilent("the insurer was not told of a return")', "            pass", IH + "test_a_return_an_insurer_did_not_hear_is_told_at_the_next_pass"),

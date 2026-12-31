@@ -233,6 +233,16 @@ class OverHttp(Linked):
         self.ask(sale_ref="INV-1", lines=[LINES[0]])        # and changes nothing of the second
         self.assertEqual((self.insurer.open()["GEN-INS-INV-1"], self.ask(sale_ref="INV-2")[1]["code"]), ("KM-000001", "approval:KM-000001"))
 
+    def test_a_customer_corrected_on_the_sale_is_the_approvals_own(self):
+        """The wrong patient picked first, then the right one, on the same sale; and then the sale waits on hold."""
+        self.shop.add("Customer", name="C3")
+        self.shop.add("PP ICP Member", name="m3", customer="C3", plan="Generic Silver", payer="GEN-INS", active=1, member_number="GEN-77")
+        self.ask()
+        out = self.ask(customer="C3", member="m3")[1]
+        self.assertEqual((self.held["customer"], self.insurer.open()), ("C3", {f"GEN-INS-{SALE}": "KM-000002"}))
+        self.assertEqual(self.ask(sale_ref="TAKEN-UP", customer="C3", member="m3")[1]["code"], out["code"])
+        self.assertEqual(len(self.asked()), 2)
+
     def test_an_insurer_still_deciding_goes_on_while_the_sale_is_on_hold(self):
         self.member("GEN-02")
         self.ask()

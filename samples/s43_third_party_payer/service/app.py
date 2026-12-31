@@ -99,7 +99,7 @@ HOUR = 3600
 KEEP_S, WAIT_S = HOUR, 24 * HOUR        # an approval with no booked sale is closed so long after the till last asked; one still waiting, a day
 TOUCH_S = 600           # the till books on an answer up to ten minutes old, so an approval used again is noted as asked once it is older
 TELL_DAYS, TRY_DAYS = 3, 30     # how far back the pass looks for cancels and returns; how long it goes on trying to close one
-TELL_MOST = 500         # approvals of one insurer looked at in one pass
+TELL_MOST = 2000         # approvals of one insurer looked at in one pass
 SILENT_MOST = 3         # calls in a row that an insurer leaves unanswered before the pass leaves the rest of its own for the next
 #        route                   (secret key, point)
 ROUTES = {"/icp/payer": ("payer", "payer"),
@@ -564,7 +564,7 @@ class Service:
         first = {"status": ASKING, "asked_as": known, "ask": ask, "basis": basis, "asked_at": now, "digits": body["currency_exponent"], "request": "", "said": "",
                  "approval_number": live.get("approval_number") or ""}
         if held and not again:
-            self._write(shop, held, **first)
+            self._write(shop, held, **first, **{k: v for k, v in who.items() if k not in ("claim_ref", "basis")})     # the cashier may have picked another customer
         elif not held and self.api.insert(shop["url"], shop["key"], name, first | who).get("duplicate"):
             raise ShopUnreadable("this sale is being asked about already")
         said = self.side(shop, link).ask({"sale": known, "ask": ask, "date": body["date"], "store": body.get("store"),
